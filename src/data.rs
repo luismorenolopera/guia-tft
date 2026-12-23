@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::traits;
+
 /// Set que muestra la app. Todo lo que no sea de este set se descarta.
 pub const SET: u32 = 19;
 
@@ -126,6 +128,7 @@ pub struct Comp {
     pub units: Vec<String>,
     pub carries: Vec<Carry>,
     pub style: Style,
+    pub traits: Vec<traits::Active>,
     /// Código para pegar en el planificador de equipos del juego.
     pub team_code: String,
 }
@@ -135,6 +138,8 @@ pub struct GameData {
     pub patch: String,
     pub updated: String,
     pub champions: BTreeMap<String, Champion>,
+    /// Rasgos del set, por id de Data Dragon.
+    pub traits: BTreeMap<String, traits::Trait>,
     pub items: BTreeMap<String, Item>,
     pub recipes: HashMap<String, [String; 2]>,
     pub components: Vec<String>,
@@ -397,13 +402,17 @@ impl GameData {
             return Err(format!("Data Dragon no trae el set {SET}"));
         }
 
-        // Rasgos: nombre en inglés -> nombre en español.
+        // Rasgos: nombre en inglés -> nombre en español, y su ficha por id.
         let es = load("es_MX", "tft-trait")?;
-        let traits: BTreeMap<String, String> = load("en_US", "tft-trait")?
-            .into_values()
-            .filter(|t| t.id.contains(&set_tag))
-            .map(|t| (t.name.clone(), translate(&es, &t)))
+        let raw_traits: Vec<RawEntry> =
+            load("en_US", "tft-trait")?.into_values().filter(|t| t.id.contains(&set_tag)).collect();
+        let traits: BTreeMap<String, String> = raw_traits.iter().map(|t| (t.name.clone(), translate(&es, t))).collect();
+        let trait_keys: BTreeMap<String, String> = raw_traits.iter().map(|t| (t.id.clone(), t.name.clone())).collect();
+        let trait_info: BTreeMap<String, traits::Trait> = raw_traits
+            .iter()
+            .map(|t| (t.id.clone(), traits::Trait { name: translate(&es, t), icon: format!("tft-trait/{}", t.image.full) }))
             .collect();
+        let trait_table = traits::table()?;
 
         // Objetos.
         let es = load("es_MX", "tft-item")?;
@@ -471,8 +480,10 @@ impl GameData {
                 .collect();
             let main_trait = main.map(|(en, _)| en.clone());
             let carry_cost = carries.first().and_then(|k| champions.get(&k.unit)).map_or(4, |ch| ch.cost);
-            comps.push(Comp {
-                style: Style::from_cost(carry_cost),
+            let style = Style::from_cost(carry_cost);
+            let mut comp = Comp {
+                style,
+                traits: Vec::new(),
                 team_code: team_code(&units, main_trait.as_deref(), &codes),
                 key: c[1].to_string(),
                 name,
@@ -484,7 +495,9 @@ impl GameData {
                 games: c[7].to_string(),
                 units,
                 carries,
-            });
+            };
+            comp.traits = traits::active(&trait_table, &trait_keys, &champions, &items, &comp);
+            comps.push(comp);
         }
         if comps.len() < 5 {
             return Err("OP.GG cambió el formato de las compos".into());
@@ -537,6 +550,7 @@ impl GameData {
             patch: header_value(&src.comps, "Patch").unwrap_or("?").to_string(),
             updated: header_value(&src.comps, "Updated").unwrap_or("?").to_string(),
             champions,
+            traits: trait_info,
             items,
             recipes,
             components,

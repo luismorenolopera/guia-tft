@@ -5,6 +5,8 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, RichText, Sense, Stroke, StrokeKind, Vec2};
 
+use crate::traits::Rank;
+
 pub const BG: Color32 = Color32::from_rgb(13, 15, 26);
 pub const PANEL: Color32 = Color32::from_rgb(19, 22, 37);
 pub const CARD: Color32 = Color32::from_rgb(25, 29, 48);
@@ -167,6 +169,41 @@ pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
 }
 
 /// Cuadro con la letra del nivel (S, A, B…).
+/// Rasgo activo: ícono, cantidad y nombre, con el color de su nivel.
+pub fn trait_chip(ui: &mut egui::Ui, texture: Option<egui::TextureId>, count: Option<&str>, name: &str, color: Color32) -> egui::Response {
+    const ICON: f32 = 16.0;
+    let count = count.map(|c| ui.painter().layout_no_wrap(c.to_string(), bold(12.0), color));
+    let name = ui.painter().layout_no_wrap(name.to_string(), FontId::proportional(12.0), TEXT);
+    let count_width = count.as_ref().map_or(0.0, |c| c.size().x + 4.0);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(ICON + 4.0 + count_width + name.size().x + 14.0, 24.0), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect(rect, CornerRadius::same(7), color.gamma_multiply(0.12), Stroke::new(1.0, color.gamma_multiply(0.45)), StrokeKind::Inside);
+        let slot = egui::Rect::from_center_size(egui::pos2(rect.left() + 6.0 + ICON / 2.0, rect.center().y), Vec2::splat(ICON));
+        match texture {
+            Some(texture) => egui::Image::new((texture, slot.size())).tint(color).paint_at(ui, slot),
+            None => _ = painter.circle_filled(slot.center(), 4.0, color.gamma_multiply(0.6)),
+        }
+        let mut x = slot.right() + 4.0;
+        for galley in count.into_iter().chain([name]) {
+            let size = galley.size();
+            ui.painter().galley(egui::pos2(x, rect.center().y - size.y / 2.0), galley, TEXT);
+            x += size.x + 4.0;
+        }
+    }
+    response
+}
+
+pub fn rank_color(rank: Rank) -> Color32 {
+    match rank {
+        Rank::Prismatic => Color32::from_rgb(120, 230, 235),
+        Rank::Gold => GOLD,
+        Rank::Silver => Color32::from_rgb(178, 194, 214),
+        Rank::Bronze => Color32::from_rgb(205, 142, 100),
+        Rank::Unique => Color32::from_rgb(190, 156, 255),
+    }
+}
+
 pub fn tier_badge(ui: &mut egui::Ui, tier: &str, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(7), tier_color(tier));

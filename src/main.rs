@@ -5,6 +5,7 @@ mod data;
 mod images;
 mod score;
 mod theme;
+mod traits;
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -459,6 +460,30 @@ impl App {
                     if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 44.0, border, dim: false }).clicked() {
                         action = Some(Action::Unit(key.clone()));
                     }
+                }
+            });
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(5.0);
+                for t in &comp.traits {
+                    let Some(info) = data.traits.get(&t.id) else { continue };
+                    let unique = t.rank == traits::Rank::Unique;
+                    let count = (!unique).then(|| if t.stars { format!("{}★", t.count) } else { t.count.to_string() });
+                    let chip = theme::trait_chip(ui, images.get(version, &info.icon), count.as_deref(), &info.name, theme::rank_color(t.rank));
+                    chip.on_hover_ui(|ui| {
+                        ui.label(RichText::new(&info.name).font(bold(13.0)));
+                        let mut names: Vec<_> = t.units.iter().map(|u| data.champions[u].name.as_str()).collect();
+                        if t.emblem {
+                            names.push("un emblema");
+                        }
+                        ui.label(names.join(", "));
+                        if t.stars {
+                            ui.label(RichText::new("Cuenta las estrellas de estos campeones. El total es un estimado.").color(MUTED));
+                        }
+                        if let Some(next) = t.next {
+                            ui.label(RichText::new(format!("Siguiente nivel: {next}")).color(MUTED));
+                        }
+                    });
                 }
             });
             ui.add_space(4.0);

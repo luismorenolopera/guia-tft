@@ -8,6 +8,7 @@ campeones y aumentos, y las compos se reordenan al instante.
 - **Componentes y objetos:** clic suma uno, clic derecho lo quita.
 - **Campeones y aumentos:** clic marca o desmarca.
 - **Copiar:** copia el código de la compo. En TFT, abre el Planificador de equipos y pégalo.
+- **Rasgos:** cada compo muestra sus rasgos activos, con el color de su nivel. Deja el cursor encima para ver quién los da.
 - **Tablero:** muestra dónde va cada campeón, con el frente arriba. **Reflejar** lo pasa al otro lado.
 - **Filtros:** Reroll 1/2, Reroll 3, Fast 8 y Fast 9. Se pueden combinar.
 - Un clic en un campeón de una compo también lo marca como tuyo.
@@ -36,6 +37,12 @@ Sale de los tableros de jugadores que OP.GG publica en la página de cada compo 
 se toma la fila más usada y, dentro de ella, la casilla más usada. Las partidas de nivel alto pesan más.
 `assets/boards.json` trae una copia del parche 19.2b; con otro parche se consulta la compo al abrir su tablero.
 En esa copia, los campeones de `estimated` no tenían tableros en su compo y usan su casilla habitual en las demás.
+
+## Rasgos activos
+
+Se cuentan con los campeones de la compo y los emblemas que da OP.GG (`src/traits.rs`). Los rasgos de cada campeón y
+los niveles están en `assets/traits.json` y son fijos por set. K/DA no cuenta campeones sino estrellas, y se estiman
+según el estilo de la compo.
 
 ## Datos
 
