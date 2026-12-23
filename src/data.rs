@@ -39,6 +39,8 @@ struct RawFile {
 pub struct Champion {
     /// Nombre en inglés: es la clave que usa OP.GG.
     pub key: String,
+    /// Ids de Data Dragon. Akali tiene dos.
+    pub ids: Vec<String>,
     pub name: String,
     pub cost: u32,
     pub icon: String,
@@ -245,7 +247,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn get_text(url: &str) -> Result<String, String> {
+pub fn get_text(url: &str) -> Result<String, String> {
     agent()
         .get(url)
         .call()
@@ -379,20 +381,18 @@ impl GameData {
 
         // Campeones: solo los del set.
         let es = load("es_MX", "tft-champion")?;
-        let champions: BTreeMap<_, _> = load("en_US", "tft-champion")?
-            .into_values()
-            .filter(|c| c.id.contains(&set_tag))
-            .map(|c| {
-                let icon = c.image.icon.as_ref().unwrap_or(&c.image.full);
-                let champ = Champion {
-                    name: translate(&es, &c),
-                    cost: c.cost,
-                    icon: format!("tft-champion/{icon}"),
-                    key: c.name.clone(),
-                };
-                (c.name, champ)
-            })
-            .collect();
+        let mut champions: BTreeMap<String, Champion> = BTreeMap::new();
+        for c in load("en_US", "tft-champion")?.into_values().filter(|c| c.id.contains(&set_tag)) {
+            let icon = format!("tft-champion/{}", c.image.icon.as_ref().unwrap_or(&c.image.full));
+            let entry = champions.entry(c.name.clone()).or_insert_with(|| Champion {
+                key: c.name.clone(),
+                ids: Vec::new(),
+                name: translate(&es, &c),
+                cost: c.cost,
+                icon,
+            });
+            entry.ids.push(c.id);
+        }
         if champions.len() < 40 {
             return Err(format!("Data Dragon no trae el set {SET}"));
         }

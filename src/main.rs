@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod boards;
 mod data;
 mod images;
 mod score;
 mod theme;
 
-use std::sync::mpsc::{Receiver, channel};
+use std::collections::HashMap;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 
@@ -17,6 +19,7 @@ use theme::{ACCENT, CARD, CARD_HOVER, GOLD, GREEN, IconLook, LINE, MUTED, PANEL,
 /// Segundos que el botón muestra "¡Copiada!".
 const COPIED_TIME: f64 = 1.6;
 
+type BoardResult = (String, Result<boards::Board, String>);
 type Update = Result<(Sources, GameData), String>;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -26,12 +29,14 @@ enum Tab {
     Items,
 }
 
-/// Clic del jugador sobre un elemento de los selectores.
+/// Lo que pidió el jugador con un clic.
 enum Action {
     Component(String, bool),
     Item(String, bool),
     Unit(String),
     Augment(String),
+    /// Abrir o cerrar el tablero de una compo.
+    Board(usize),
 }
 
 struct App {
@@ -46,6 +51,12 @@ struct App {
     styles: Vec<Style>,
     /// Última compo copiada y el momento en que se copió.
     copied: Option<(usize, f64)>,
+    /// Tableros por página de OP.GG.
+    boards: HashMap<String, boards::State>,
+    board_jobs: (Sender<BoardResult>, Receiver<BoardResult>),
+    /// Compo con el tablero abierto.
+    open: Option<usize>,
+    mirrored: bool,
     on_top: bool,
     update: Option<Receiver<Update>>,
     status: String,
@@ -66,6 +77,7 @@ impl App {
         theme::install(ctx);
         let (sources, data) = data::load_initial();
         let ranking = score::rank(&data, &Selection::default());
+        let patch = data.patch.clone();
         let mut app = Self {
             sources,
             data,
@@ -76,6 +88,10 @@ impl App {
             tab: Tab::Champions,
             styles: Vec::new(),
             copied: None,
+            boards: boards::embedded(&patch),
+            board_jobs: channel(),
+            open: None,
+            mirrored: false,
             on_top: false,
             update: None,
             status: String::new(),
@@ -102,6 +118,11 @@ impl App {
         self.update = None;
         match result {
             Ok((sources, data)) => {
+                if data.patch != self.data.patch {
+                    self.boards = boards::embedded(&data.patch);
+                }
+                // Los índices de las compos pueden haber cambiado.
+                self.open = None;
                 self.sources = sources;
                 self.data = data;
                 self.status = "Datos al día".into();
@@ -115,7 +136,43 @@ impl App {
         }
     }
 
-    fn apply(&mut self, action: Action) {
+    /// Abre el tablero y, si no está guardado, lo pide en segundo plano.
+    fn toggle_board(&mut self, comp: usize, ctx: &egui::Context) {
+        if self.open == Some(comp) {
+            self.open = None;
+            return;
+        }
+        self.open = Some(comp);
+        let slug = boards::slug(&self.data.comps[comp]);
+        if matches!(self.boards.get(&slug), Some(boards::State::Ready(_) | boards::State::Loading)) {
+            return;
+        }
+        self.boards.insert(slug.clone(), boards::State::Loading);
+        let (tx, ctx, patch) = (self.board_jobs.0.clone(), ctx.clone(), self.data.patch.clone());
+        std::thread::spawn(move || {
+            let result = boards::load(&patch, &slug);
+            let _ = tx.send((slug, result));
+            ctx.request_repaint();
+        });
+    }
+
+    fn poll_boards(&mut self) {
+        while let Ok((slug, result)) = self.board_jobs.1.try_recv() {
+            let state = match result {
+                Ok(board) => boards::State::Ready(board),
+                Err(e) => {
+                    eprintln!("tablero {slug}: {e}");
+                    boards::State::Failed
+                }
+            };
+            self.boards.insert(slug, state);
+        }
+    }
+
+    fn apply(&mut self, action: Action, ctx: &egui::Context) {
+        if let Action::Board(comp) = action {
+            return self.toggle_board(comp, ctx);
+        }
         let s = &mut self.selection;
         match action {
             Action::Component(id, true) => score::add(&mut s.components, &id),
@@ -124,6 +181,7 @@ impl App {
             Action::Item(id, false) => score::remove(&mut s.items, &id),
             Action::Unit(id) => toggle(&mut s.units, id),
             Action::Augment(id) => toggle(&mut s.augments, id),
+            Action::Board(_) => {}
         }
         self.ranking = score::rank(&self.data, &self.selection);
     }
@@ -341,7 +399,7 @@ impl App {
     }
 
     fn comp_card(&mut self, ui: &mut egui::Ui, position: usize, first: bool) -> Option<Action> {
-        let Self { data, images, selection, ranking, copied, .. } = self;
+        let Self { data, images, selection, ranking, copied, boards, open, mirrored, .. } = self;
         let version = data.version.as_str();
         let m = &ranking[position];
         let comp = &data.comps[m.comp];
@@ -378,6 +436,10 @@ impl App {
                         *copied = Some((m.comp, now));
                         // Un cuadro más cuando toca volver a "Copiar".
                         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(COPIED_TIME + 0.05));
+                    }
+                    let is_open = *open == Some(m.comp);
+                    if theme::pill(ui, "Tablero", is_open, ACCENT).on_hover_text("Dónde poner cada campeón").clicked() {
+                        action = Some(Action::Board(m.comp));
                     }
                     ui.spacing_mut().item_spacing.x = 5.0;
                     ui.add_space(6.0);
@@ -431,6 +493,10 @@ impl App {
             if !m.augments.is_empty() {
                 let names: Vec<_> = data.augments.iter().filter(|a| m.augments.contains(&a.key)).map(|a| a.name.as_str()).collect();
                 ui.label(RichText::new(format!("Encaja con {}", names.join(", "))).color(GREEN));
+            }
+            let fade = ui.ctx().animate_bool_with_time(id.with("tablero"), *open == Some(m.comp), theme::MOVE);
+            if *open == Some(m.comp) {
+                board_view(ui, data, images, comp, boards.get(&boards::slug(comp)), mirrored, fade);
             }
         });
         let rect = shown.response.rect;
@@ -495,6 +561,81 @@ impl App {
     }
 }
 
+/// Tablero de 4 filas por 7 casillas, con el frente arriba, como se ve en la partida.
+fn board_view(ui: &mut egui::Ui, data: &GameData, images: &mut Images, comp: &data::Comp, state: Option<&boards::State>, mirrored: &mut bool, fade: f32) {
+    const R: f32 = 29.0;
+    let version = data.version.as_str();
+    ui.add_space(6.0);
+    let board = match state {
+        Some(boards::State::Ready(board)) => board,
+        Some(boards::State::Loading) => {
+            ui.label(RichText::new("Buscando el tablero en OP.GG…").color(MUTED));
+            return;
+        }
+        _ => {
+            ui.label(RichText::new("No pude obtener el tablero. Ciérralo y ábrelo para reintentar.").color(MUTED));
+            return;
+        }
+    };
+    let cell_of = |unit: &str| data.champions[unit].ids.iter().find_map(|id| board.cells.get(id)).copied();
+    let (dx, dy) = (R * 1.8, R * 1.56);
+    ui.horizontal_top(|ui| {
+        let (area, _) = ui.allocate_exact_size(Vec2::new(dx * 7.5 + 4.0, dy * 3.0 + R * 2.0 + 8.0), Sense::hover());
+        // De atrás hacia el frente, para que los objetos de una fila no queden tapados por la siguiente.
+        for y in 1..=4u8 {
+            for x in 1..=7u8 {
+                // La 2.ª y la 4.ª fila desde el frente van corridas media casilla.
+                let row = f32::from(4 - y);
+                let indent = if (4 - y) % 2 == 1 { 0.5 } else { 0.0 };
+                let center = area.min + Vec2::new((f32::from(x) - 0.5 + indent) * dx + 2.0, row * dy + R + 4.0);
+                let source = if *mirrored { 8 - x } else { x };
+                let unit = comp.units.iter().find(|u| cell_of(u) == Some((source, y)));
+                let id = ui.scope_id().with(("casilla", &comp.key, x, y));
+                let Some(key) = unit else {
+                    theme::hex(ui, id, center, R, fade, None);
+                    continue;
+                };
+                let c = &data.champions[key];
+                let items: Vec<&data::Item> =
+                    comp.carries.iter().filter(|k| k.unit == *key).flat_map(|k| &k.items).filter_map(|i| data.items.get(i)).collect();
+                let look = theme::HexUnit {
+                    texture: images.get(version, &c.icon),
+                    name: &c.name,
+                    border: theme::cost_color(c.cost),
+                    items: items.iter().map(|i| images.get(version, &i.icon)).collect(),
+                };
+                let mut tip = c.name.clone();
+                for i in &items {
+                    tip = format!("{tip}\n{}", i.name);
+                }
+                theme::hex(ui, id, center, R, fade, Some(look)).on_hover_text(tip);
+            }
+        }
+        ui.add_space(12.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new("POSICIONAMIENTO").font(bold(12.0)).color(MUTED));
+            ui.label("El frente va arriba.");
+            if board.games > 0 {
+                ui.label(RichText::new(format!("Casillas más usadas en {} tableros de OP.GG.", board.games)).small().color(MUTED));
+            }
+            let guessed = |u: &&String| data.champions[*u].ids.iter().any(|id| board.estimated.contains(id));
+            let names: Vec<_> = comp.units.iter().filter(guessed).map(|u| data.champions[u].name.as_str()).collect();
+            if !names.is_empty() {
+                let who = if names.len() == comp.units.len() { "toda la compo".to_string() } else { names.join(", ") };
+                ui.label(RichText::new(format!("Estimado según otras compos: {who}")).small().color(GOLD));
+            }
+            let out: Vec<_> = comp.units.iter().filter(|u| cell_of(u).is_none()).map(|u| data.champions[u].name.as_str()).collect();
+            if !out.is_empty() {
+                ui.label(RichText::new(format!("Sin datos de posición: {}", out.join(", "))).small().color(GOLD));
+            }
+            ui.add_space(4.0);
+            if theme::pill(ui, "Reflejar", *mirrored, ACCENT).on_hover_text("Pasa el tablero al otro lado").clicked() {
+                *mirrored = !*mirrored;
+            }
+        });
+    });
+}
+
 fn style_color(style: Style) -> egui::Color32 {
     // El mismo color del costo del carry que define cada estilo.
     theme::cost_color(match style {
@@ -509,6 +650,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_update();
+        self.poll_boards();
         self.images.poll(&ctx);
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.clear();
@@ -541,7 +683,7 @@ impl eframe::App for App {
             action = self.comp_list(ui).or(action.take());
         });
         if let Some(a) = action {
-            self.apply(a);
+            self.apply(a, &ctx);
         }
     }
 }
