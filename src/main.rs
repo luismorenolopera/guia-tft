@@ -306,7 +306,7 @@ impl App {
                             let clicked = icon(ui, texture, &a.name, 30.0, border, false).clicked();
                             ui.label(RichText::new(&a.tier).strong().color(tier_color(&a.tier)));
                             let text = RichText::new(&a.name).color(if on { GREEN } else { Color32::from_gray(225) });
-                            let label = ui.add(egui::Label::new(text).sense(Sense::click()).truncate());
+                            let label = ui.add(egui::Label::new(text).selectable(false).sense(Sense::click()).truncate());
                             let tip = format!("{} · {}\n{}", a.name, rarity_name(&a.rarity), a.description);
                             label.on_hover_text(tip).clicked() || clicked
                         })
@@ -345,7 +345,7 @@ impl App {
                 }
             }
             for a in data.augments.iter().filter(|a| selection.augments.contains(&a.key)) {
-                if ui.button(format!("{}  ✖", a.name)).clicked() {
+                if ui.button(format!("{}  ×", a.name)).clicked() {
                     action = Some(Action::Augment(a.key.clone()));
                 }
             }
