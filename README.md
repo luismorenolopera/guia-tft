@@ -7,6 +7,9 @@ campeones y aumentos, y las compos se reordenan al instante.
 
 - **Componentes y objetos:** clic suma uno, clic derecho lo quita.
 - **Campeones y aumentos:** clic marca o desmarca.
+- **Copiar:** copia el código de la compo. En TFT, abre el Planificador de equipos y pégalo.
+- **Filtros:** Reroll 1/2, Reroll 3, Fast 8 y Fast 9. Se pueden combinar.
+- Un clic en un campeón de una compo también lo marca como tuyo.
 - **Ctrl+F** busca en todo, en español o en inglés. **Esc** limpia para la siguiente partida.
 - Borde verde: ya lo tienes o lo puedes armar. Borde dorado: tienes un componente.
 
@@ -22,14 +25,21 @@ Parte de la posición media de cada compo en el meta y suma puntos (`src/score.r
 Los aumentos genéricos (oro, experiencia, etc.) no cambian el orden: solo muestran su nivel en OP.GG.
 No hay datos públicos que los relacionen con cada compo.
 
+## Estilo de juego
+
+Sale del costo del carry principal: 1 o 2 es Reroll 1/2, 3 es Reroll 3, 4 es Fast 8 y 5 es Fast 9.
+
 ## Datos
 
 - Campeones, objetos, aumentos e íconos: Riot Data Dragon.
 - Compos y nivel de los aumentos: [OP.GG](https://op.gg/tft/meta-trends/comps).
 - Recetas: CommunityDragon (`assets/recipes.json`), extraídas del set 18.
+- Códigos del planificador de equipos: `assets/planner_codes.json`. Son fijos por set.
+- Tipografía: Inter (licencia OFL, en `assets/fonts`).
 
 Se actualizan al abrir la app y con el botón Actualizar. Sin conexión usa la última copia guardada en
-`%LOCALAPPDATA%\guia-tft`, o la que viene dentro del ejecutable. Para cambiar de set, edita `SET` en `src/data.rs`.
+`%LOCALAPPDATA%\guia-tft`, o la que viene dentro del ejecutable. Para cambiar de set, edita `SET` en `src/data.rs` y
+reemplaza los archivos de `assets`.
 
 ## Compilar
 

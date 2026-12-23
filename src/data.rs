@@ -65,6 +65,46 @@ pub struct Augment {
     pub units: Vec<String>,
 }
 
+/// Cómo se juega la compo, según el costo de su carry principal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Style {
+    RerollLow,
+    Reroll3,
+    Fast8,
+    Fast9,
+}
+
+impl Style {
+    pub const ALL: [Style; 4] = [Style::RerollLow, Style::Reroll3, Style::Fast8, Style::Fast9];
+
+    fn from_cost(cost: u32) -> Self {
+        match cost {
+            0..=2 => Style::RerollLow,
+            3 => Style::Reroll3,
+            4 => Style::Fast8,
+            _ => Style::Fast9,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Style::RerollLow => "Reroll 1/2",
+            Style::Reroll3 => "Reroll 3",
+            Style::Fast8 => "Fast 8",
+            Style::Fast9 => "Fast 9",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Style::RerollLow => "Carry de costo 1 o 2: te quedas en nivel bajo y buscas las 3 estrellas",
+            Style::Reroll3 => "Carry de costo 3: buscas las 3 estrellas en nivel 7",
+            Style::Fast8 => "Carry de costo 4: subes rápido a nivel 8",
+            Style::Fast9 => "Carry de costo 5: subes rápido a nivel 9",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Carry {
     pub unit: String,
@@ -83,6 +123,9 @@ pub struct Comp {
     pub games: String,
     pub units: Vec<String>,
     pub carries: Vec<Carry>,
+    pub style: Style,
+    /// Código para pegar en el planificador de equipos del juego.
+    pub team_code: String,
 }
 
 pub struct GameData {
@@ -297,6 +340,23 @@ fn header_value<'a>(md: &'a str, label: &str) -> Option<&'a str> {
     md.lines().find_map(|l| l.strip_prefix("- ")?.strip_prefix(label)?.strip_prefix(": "))
 }
 
+/// Código del planificador del juego: "02", diez casillas de 3 dígitos hexadecimales y el set.
+fn team_code(units: &[String], main_trait: Option<&str>, codes: &HashMap<String, u32>) -> String {
+    const SLOTS: usize = 10;
+    let mut slots: Vec<u32> = units
+        .iter()
+        .filter_map(|u| {
+            // Hay dos Akali con el mismo nombre; la de K/DA solo va en compos K/DA.
+            let key = if u == "Akali" && main_trait == Some("K/DA") { "Akali (K/DA)" } else { u };
+            codes.get(key).copied()
+        })
+        .take(SLOTS)
+        .collect();
+    slots.resize(SLOTS, 0);
+    let body: String = slots.iter().map(|c| format!("{c:03x}")).collect();
+    format!("02{body}TFTSet{SET}")
+}
+
 fn split_list(s: &str) -> impl Iterator<Item = &str> {
     s.split(", ")
         .flat_map(|p| p.split(" and "))
@@ -374,6 +434,8 @@ impl GameData {
         .collect();
 
         // Compos.
+        let codes: HashMap<String, u32> = serde_json::from_str(include_str!("../assets/planner_codes.json"))
+            .map_err(|e| format!("códigos del planificador: {e}"))?;
         let title = src.comps.lines().next().unwrap_or_default();
         if !title.contains(&format!("Set {SET}")) {
             return Err(format!("OP.GG ya no publica el set {SET}: «{title}»"));
@@ -399,7 +461,7 @@ impl GameData {
                     units.push(u.to_string());
                 }
             }
-            let carries = c[9]
+            let carries: Vec<Carry> = c[9]
                 .split("; ")
                 .filter_map(|p| {
                     let (unit, list) = p.split_once(": ")?;
@@ -407,10 +469,14 @@ impl GameData {
                     Some(Carry { unit: unit.to_string(), items })
                 })
                 .collect();
+            let main_trait = main.map(|(en, _)| en.clone());
+            let carry_cost = carries.first().and_then(|k| champions.get(&k.unit)).map_or(4, |ch| ch.cost);
             comps.push(Comp {
+                style: Style::from_cost(carry_cost),
+                team_code: team_code(&units, main_trait.as_deref(), &codes),
                 key: c[1].to_string(),
                 name,
-                main_trait: main.map(|(en, _)| en.clone()),
+                main_trait,
                 tier: c[2].to_string(),
                 avg_place,
                 top4: c[4].to_string(),
@@ -521,6 +587,52 @@ mod tests {
         let mut s = Sources::embedded();
         s.comps = s.comps.replace("Set 19", "Set 20");
         assert!(GameData::parse(&s).is_err());
+    }
+
+    fn comp<'a>(d: &'a GameData, key: &str) -> &'a Comp {
+        d.comps.iter().find(|c| c.key == key).unwrap()
+    }
+
+    /// Casillas ocupadas, ordenadas: el orden no cambia el equipo.
+    fn slots(code: &str) -> Vec<&str> {
+        let mut v: Vec<&str> = (0..10).map(|i| &code[2 + i * 3..5 + i * 3]).filter(|s| *s != "000").collect();
+        v.sort_unstable();
+        v
+    }
+
+    #[test]
+    fn team_codes_match_the_published_ones() {
+        // Códigos que publica OP.GG para estas compos.
+        let d = GameData::parse(&Sources::embedded()).unwrap();
+        for (key, code) in [
+            ("Pentakill Mordekaiser", "0244740b43943f41940144b41d422000TFTSet19"),
+            ("Juggernaut Ashe", "024304443f23f041642e44243f000000TFTSet19"),
+            ("Illbeats Draven/Kai'Sa", "024474053fa40a3f642d437000000000TFTSet19"),
+            ("Classical Jhin", "0244a41540041140843241943a42a000TFTSet19"),
+        ] {
+            let ours = &comp(&d, key).team_code;
+            assert_eq!(ours.len(), code.len());
+            assert_eq!(slots(ours), slots(code), "{key}");
+        }
+    }
+
+    #[test]
+    fn every_unit_is_in_the_team_code() {
+        let d = GameData::parse(&Sources::embedded()).unwrap();
+        for c in &d.comps {
+            assert_eq!(slots(&c.team_code).len(), c.units.len().min(10), "{}", c.key);
+        }
+        assert!(comp(&d, "K/DA Ahri").team_code.contains("3ec"));
+        assert!(comp(&d, "True Damage Yasuo").team_code.contains("3ea"));
+    }
+
+    #[test]
+    fn styles_follow_the_main_carry() {
+        let d = GameData::parse(&Sources::embedded()).unwrap();
+        assert_eq!(comp(&d, "Juggernaut Ashe").style, Style::RerollLow);
+        assert_eq!(comp(&d, "Illbeats Draven/Kai'Sa").style, Style::Reroll3);
+        assert_eq!(comp(&d, "Classical Jhin").style, Style::Fast8);
+        assert_eq!(comp(&d, "Pentakill Mordekaiser").style, Style::Fast9);
     }
 
     #[test]

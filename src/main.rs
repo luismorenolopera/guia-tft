@@ -3,18 +3,19 @@
 mod data;
 mod images;
 mod score;
+mod theme;
 
 use std::sync::mpsc::{Receiver, channel};
 
-use eframe::egui::{self, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 
-use data::{GameData, Sources, normalize};
+use data::{GameData, Sources, Style, normalize};
 use images::Images;
 use score::{ItemState, Match, Selection};
+use theme::{ACCENT, CARD, CARD_HOVER, GOLD, GREEN, IconLook, LINE, MUTED, PANEL, TEXT, bold, heading, icon};
 
-const GOLD: Color32 = Color32::from_rgb(232, 186, 88);
-const GREEN: Color32 = Color32::from_rgb(92, 200, 130);
-const MUTED: Color32 = Color32::from_rgb(150, 156, 172);
+/// Segundos que el botón muestra "¡Copiada!".
+const COPIED_TIME: f64 = 1.6;
 
 type Update = Result<(Sources, GameData), String>;
 
@@ -41,6 +42,10 @@ struct App {
     ranking: Vec<Match>,
     search: String,
     tab: Tab,
+    /// Estilos marcados en el filtro. Vacío = todos.
+    styles: Vec<Style>,
+    /// Última compo copiada y el momento en que se copió.
+    copied: Option<(usize, f64)>,
     on_top: bool,
     update: Option<Receiver<Update>>,
     status: String,
@@ -58,7 +63,7 @@ fn main() -> eframe::Result {
 
 impl App {
     fn new(ctx: &egui::Context) -> Self {
-        ctx.set_theme(egui::Theme::Dark);
+        theme::install(ctx);
         let (sources, data) = data::load_initial();
         let ranking = score::rank(&data, &Selection::default());
         let mut app = Self {
@@ -69,6 +74,8 @@ impl App {
             ranking,
             search: String::new(),
             tab: Tab::Champions,
+            styles: Vec::new(),
+            copied: None,
             on_top: false,
             update: None,
             status: String::new(),
@@ -134,26 +141,6 @@ fn toggle(set: &mut std::collections::BTreeSet<String>, id: String) {
     }
 }
 
-fn cost_color(cost: u32) -> Color32 {
-    match cost {
-        1 => Color32::from_rgb(140, 148, 160),
-        2 => Color32::from_rgb(60, 170, 100),
-        3 => Color32::from_rgb(70, 130, 225),
-        4 => Color32::from_rgb(190, 80, 215),
-        _ => GOLD,
-    }
-}
-
-fn tier_color(tier: &str) -> Color32 {
-    match tier {
-        "OP" | "S" => Color32::from_rgb(240, 98, 98),
-        "A" => Color32::from_rgb(240, 158, 84),
-        "B" => Color32::from_rgb(222, 200, 92),
-        "C" => Color32::from_rgb(122, 190, 122),
-        _ => MUTED,
-    }
-}
-
 fn rarity_name(rarity: &str) -> &str {
     match rarity {
         "Silver" => "Plata",
@@ -167,37 +154,9 @@ fn matches(query: &str, names: [&str; 2]) -> bool {
     query.is_empty() || names.iter().any(|n| normalize(n).contains(query))
 }
 
-/// Ícono con borde. Mientras no hay imagen, muestra las primeras letras del nombre.
-fn icon(ui: &mut egui::Ui, texture: Option<egui::TextureId>, name: &str, size: f32, border: Stroke, dim: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let painter = ui.painter();
-    let radius = CornerRadius::same(4);
-    match texture {
-        Some(id) => {
-            let tint = if dim { Color32::from_gray(105) } else { Color32::WHITE };
-            egui::Image::new((id, rect.size())).corner_radius(radius).tint(tint).paint_at(ui, rect);
-        }
-        None => {
-            painter.rect_filled(rect, radius, Color32::from_gray(if dim { 34 } else { 52 }));
-            let short: String = name.chars().take(3).collect();
-            let color = if dim { MUTED } else { Color32::WHITE };
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, short, egui::FontId::proportional(size * 0.34), color);
-        }
-    }
-    let border = if response.hovered() { Stroke::new(border.width.max(1.5), Color32::WHITE) } else { border };
-    ui.painter().rect_stroke(rect, radius, border, StrokeKind::Inside);
-    response.on_hover_text(name)
-}
-
-fn count_badge(ui: &egui::Ui, rect: egui::Rect, n: u32) {
-    let center = rect.right_bottom() - Vec2::splat(8.0);
-    ui.painter().circle_filled(center, 9.0, GOLD);
-    ui.painter().text(center, egui::Align2::CENTER_CENTER, n, egui::FontId::proportional(12.0), Color32::BLACK);
-}
-
-fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(6.0);
-    ui.label(RichText::new(text).strong().color(GOLD));
+/// Borde de un elemento que se puede marcar.
+fn pick_border(on: bool, base: egui::Color32) -> Stroke {
+    if on { Stroke::new(3.0, GREEN) } else { Stroke::new(1.5, base) }
 }
 
 impl App {
@@ -206,17 +165,16 @@ impl App {
         let version = data.version.as_str();
         let mut action = None;
 
-        heading(ui, "Componentes");
-        ui.label(RichText::new("Clic suma, clic derecho resta").small().color(MUTED));
+        heading(ui, "COMPONENTES");
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+            ui.spacing_mut().item_spacing = Vec2::splat(7.0);
             for id in &data.components {
                 let item = &data.items[id];
                 let n = selection.components.get(id).copied().unwrap_or(0);
-                let border = if n > 0 { Stroke::new(2.0, GOLD) } else { Stroke::new(1.0, Color32::from_gray(70)) };
-                let r = icon(ui, images.get(version, &item.icon), &item.name, 62.0, border, false);
+                let border = if n > 0 { Stroke::new(2.5, GOLD) } else { Stroke::new(1.0, LINE) };
+                let r = icon(ui, images.get(version, &item.icon), &item.name, IconLook { size: 62.0, border, dim: false });
                 if n > 0 {
-                    count_badge(ui, r.rect, n);
+                    theme::count_badge(ui, r.id, r.rect, n);
                 }
                 if r.clicked() {
                     action = Some(Action::Component(id.clone(), true));
@@ -225,21 +183,29 @@ impl App {
                 }
             }
         });
+        ui.label(RichText::new("Clic suma · clic derecho resta").small().color(MUTED));
 
-        ui.add_space(8.0);
-        let field = egui::TextEdit::singleline(search).hint_text("Buscar campeón, aumento u objeto (Ctrl+F)").desired_width(f32::INFINITY);
+        ui.add_space(6.0);
+        let hint = RichText::new("Buscar campeón, aumento u objeto (Ctrl+F)").color(MUTED);
+        let field = egui::TextEdit::singleline(search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
         let field = ui.add(field);
         if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
             field.request_focus();
         }
         let query = normalize(search.trim());
 
+        ui.add_space(2.0);
         ui.horizontal(|ui| {
-            ui.selectable_value(tab, Tab::Champions, "Campeones");
-            ui.selectable_value(tab, Tab::Augments, "Aumentos");
-            ui.selectable_value(tab, Tab::Items, "Objetos y emblemas");
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (t, name) in [(Tab::Champions, "Campeones"), (Tab::Augments, "Aumentos"), (Tab::Items, "Objetos")] {
+                // Al buscar se muestran las tres secciones a la vez.
+                let on = !query.is_empty() || *tab == t;
+                if theme::pill(ui, name, on, ACCENT).clicked() {
+                    *tab = t;
+                    search.clear();
+                }
+            }
         });
-        // Al buscar se muestran las tres secciones a la vez.
         let shows = |t: Tab| !query.is_empty() || *tab == t;
 
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -252,14 +218,13 @@ impl App {
                     if list.is_empty() {
                         continue;
                     }
-                    heading(ui, &format!("Costo {cost}"));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(format!("COSTO {cost}")).font(bold(12.0)).color(theme::cost_color(cost)));
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+                        ui.spacing_mut().item_spacing = Vec2::splat(6.0);
                         for c in list {
-                            let on = selection.units.contains(&c.key);
-                            let width = if on { 3.5 } else { 1.5 };
-                            let color = if on { GREEN } else { cost_color(cost) };
-                            if icon(ui, images.get(version, &c.icon), &c.name, 42.0, Stroke::new(width, color), false).clicked() {
+                            let border = pick_border(selection.units.contains(&c.key), theme::cost_color(cost));
+                            if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 42.0, border, dim: false }).clicked() {
                                 action = Some(Action::Unit(c.key.clone()));
                             }
                         }
@@ -273,15 +238,15 @@ impl App {
                 });
                 let list: Vec<_> = list.collect();
                 if !list.is_empty() {
-                    heading(ui, "Objetos y emblemas");
+                    heading(ui, "OBJETOS Y EMBLEMAS");
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+                        ui.spacing_mut().item_spacing = Vec2::splat(6.0);
                         for (id, item) in list {
                             let n = selection.items.get(id).copied().unwrap_or(0);
-                            let border = if n > 0 { Stroke::new(2.0, GOLD) } else { Stroke::new(1.0, Color32::from_gray(70)) };
-                            let r = icon(ui, images.get(version, &item.icon), &item.name, 42.0, border, false);
+                            let border = if n > 0 { Stroke::new(2.5, GOLD) } else { Stroke::new(1.0, LINE) };
+                            let r = icon(ui, images.get(version, &item.icon), &item.name, IconLook { size: 42.0, border, dim: false });
                             if n > 0 {
-                                count_badge(ui, r.rect, n);
+                                theme::count_badge(ui, r.id, r.rect, n);
                             }
                             if r.clicked() {
                                 action = Some(Action::Item(id.clone(), true));
@@ -295,23 +260,23 @@ impl App {
             if shows(Tab::Augments) {
                 let list: Vec<_> = data.augments.iter().filter(|a| matches(&query, [&a.name, &a.key])).collect();
                 if !list.is_empty() {
-                    heading(ui, "Aumentos");
+                    heading(ui, "AUMENTOS");
                 }
                 for a in list {
                     let on = selection.augments.contains(&a.key);
-                    let r = ui
+                    let clicked = ui
                         .horizontal(|ui| {
                             let texture = a.icon.as_ref().and_then(|i| images.get(version, i));
-                            let border = Stroke::new(if on { 2.5 } else { 1.0 }, if on { GREEN } else { Color32::from_gray(70) });
-                            let clicked = icon(ui, texture, &a.name, 30.0, border, false).clicked();
-                            ui.label(RichText::new(&a.tier).strong().color(tier_color(&a.tier)));
-                            let text = RichText::new(&a.name).color(if on { GREEN } else { Color32::from_gray(225) });
+                            let look = IconLook { size: 32.0, border: pick_border(on, LINE), dim: false };
+                            let clicked = icon(ui, texture, &a.name, look).clicked();
+                            ui.add_sized([24.0, 20.0], egui::Label::new(RichText::new(&a.tier).font(bold(13.0)).color(theme::tier_color(&a.tier))));
+                            let text = RichText::new(&a.name).color(if on { GREEN } else { TEXT });
                             let label = ui.add(egui::Label::new(text).selectable(false).sense(Sense::click()).truncate());
                             let tip = format!("{} · {}\n{}", a.name, rarity_name(&a.rarity), a.description);
-                            label.on_hover_text(tip).clicked() || clicked
+                            label.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() || clicked
                         })
                         .inner;
-                    if r {
+                    if clicked {
                         action = Some(Action::Augment(a.key.clone()));
                     }
                 }
@@ -326,13 +291,14 @@ impl App {
         let version = data.version.as_str();
         let mut action = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Tienes:").color(MUTED));
-            let border = Stroke::new(1.5, GREEN);
+            ui.spacing_mut().interact_size.y = 32.0;
+            ui.label(RichText::new("Tienes").color(MUTED));
+            let look = || IconLook { size: 32.0, border: Stroke::new(1.5, GREEN), dim: false };
             for (list, is_component) in [(&selection.components, true), (&selection.items, false)] {
                 for (id, n) in list {
                     let Some(item) = data.items.get(id) else { continue };
                     for _ in 0..*n {
-                        if icon(ui, images.get(version, &item.icon), &item.name, 30.0, border, false).clicked() {
+                        if icon(ui, images.get(version, &item.icon), &item.name, look()).clicked() {
                             action = Some(if is_component { Action::Component(id.clone(), false) } else { Action::Item(id.clone(), false) });
                         }
                     }
@@ -340,12 +306,12 @@ impl App {
             }
             for key in &selection.units {
                 let Some(c) = data.champions.get(key) else { continue };
-                if icon(ui, images.get(version, &c.icon), &c.name, 30.0, border, false).clicked() {
+                if icon(ui, images.get(version, &c.icon), &c.name, look()).clicked() {
                     action = Some(Action::Unit(key.clone()));
                 }
             }
             for a in data.augments.iter().filter(|a| selection.augments.contains(&a.key)) {
-                if ui.button(format!("{}  ×", a.name)).clicked() {
+                if theme::pill(ui, &format!("{}  ×", a.name), false, GREEN).clicked() {
                     action = Some(Action::Augment(a.key.clone()));
                 }
             }
@@ -353,33 +319,87 @@ impl App {
         action
     }
 
-    fn comp_card(&mut self, ui: &mut egui::Ui, position: usize) {
-        let Self { data, images, selection, ranking, .. } = self;
+    fn style_filter(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+            if theme::pill(ui, "Todas", self.styles.is_empty(), GOLD).clicked() {
+                self.styles.clear();
+            }
+            for style in Style::ALL {
+                let n = self.data.comps.iter().filter(|c| c.style == style).count();
+                let on = self.styles.contains(&style);
+                let r = theme::pill(ui, &format!("{}  {n}", style.label()), on, style_color(style));
+                if r.on_hover_text(style.hint()).clicked() {
+                    if on {
+                        self.styles.retain(|s| *s != style);
+                    } else {
+                        self.styles.push(style);
+                    }
+                }
+            }
+        });
+    }
+
+    fn comp_card(&mut self, ui: &mut egui::Ui, position: usize, first: bool) -> Option<Action> {
+        let Self { data, images, selection, ranking, copied, .. } = self;
         let version = data.version.as_str();
         let m = &ranking[position];
         let comp = &data.comps[m.comp];
-        let best = position == 0 && !selection.is_empty();
-        let border = if best { Stroke::new(1.5, GOLD) } else { Stroke::new(1.0, Color32::from_gray(55)) };
-        egui::Frame::new().fill(Color32::from_rgb(28, 31, 40)).stroke(border).corner_radius(6).inner_margin(10).show(ui, |ui| {
+        let mut action = None;
+        let id = egui::Id::unique(("compo", m.comp));
+        let now = ui.input(|i| i.time);
+
+        // Se usa el rectángulo del cuadro anterior para saber si el cursor está encima.
+        let last = ui.data(|d| d.get_temp::<egui::Rect>(id));
+        let hovered = last.is_some_and(|r| ui.rect_contains_pointer(r));
+        let hover = ui.ctx().animate_bool_with_time(id.with("cursor"), hovered, theme::FAST);
+        let best = first && !selection.is_empty();
+        let glow = ui.ctx().animate_bool_with_time(id.with("mejor"), best, theme::MOVE);
+        let border = theme::mix(theme::mix(LINE, ACCENT, hover * 0.8), GOLD, glow);
+
+        let frame = egui::Frame::new()
+            .fill(theme::mix(CARD, CARD_HOVER, hover))
+            .stroke(Stroke::new(1.0 + 0.5 * glow, border))
+            .corner_radius(12)
+            .inner_margin(egui::Margin { left: 18, right: 14, top: 12, bottom: 12 });
+        let shown = frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(&comp.tier).size(20.0).strong().color(tier_color(&comp.tier)));
-                ui.label(RichText::new(&comp.name).size(17.0).strong().color(Color32::WHITE)).on_hover_text(&comp.key);
-                ui.add_space(8.0);
-                let stats = format!("Puesto {:.2}   Top 4 {}   Victorias {}", comp.avg_place, comp.top4, comp.win);
-                ui.label(RichText::new(stats).color(MUTED)).on_hover_text(format!("{} partidas", comp.games));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().interact_size.y = 32.0;
+                theme::tier_badge(ui, &comp.tier, 30.0);
+                ui.label(RichText::new(&comp.name).font(bold(17.0))).on_hover_text(&comp.key);
+                theme::tag(ui, comp.style.label(), style_color(comp.style)).on_hover_text(comp.style.hint());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let done = copied.as_ref().is_some_and(|(key, at)| *key == m.comp && now - at < COPIED_TIME);
+                    let label = if done { "¡Copiada!" } else { "Copiar" };
+                    let r = theme::pill(ui, label, done, GREEN);
+                    if r.on_hover_text("Copia el código. En TFT, abre el Planificador de equipos y pégalo.").clicked() {
+                        ui.ctx().copy_text(comp.team_code.clone());
+                        *copied = Some((m.comp, now));
+                        // Un cuadro más cuando toca volver a "Copiar".
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(COPIED_TIME + 0.05));
+                    }
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    ui.add_space(6.0);
+                    for (name, value) in [("victorias", &comp.win), ("top 4", &comp.top4), ("puesto", &format!("{:.2}", comp.avg_place))] {
+                        ui.label(RichText::new(name).small().color(MUTED)).on_hover_text(format!("{} partidas", comp.games));
+                        ui.label(RichText::new(value).font(bold(13.0)));
+                        ui.add_space(8.0);
+                    }
+                });
             });
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+                ui.spacing_mut().item_spacing = Vec2::splat(6.0);
                 for key in &comp.units {
                     let c = &data.champions[key];
-                    let on = selection.units.contains(key);
-                    let border = if on { Stroke::new(3.5, GREEN) } else { Stroke::new(1.5, cost_color(c.cost)) };
-                    icon(ui, images.get(version, &c.icon), &c.name, 40.0, border, false);
+                    let border = pick_border(selection.units.contains(key), theme::cost_color(c.cost));
+                    if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 44.0, border, dim: false }).clicked() {
+                        action = Some(Action::Unit(key.clone()));
+                    }
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             let has_items = !selection.components.is_empty() || !selection.items.is_empty();
             ui.horizontal_wrapped(|ui| {
                 // Misma altura que los íconos, para que los nombres queden centrados.
@@ -387,34 +407,102 @@ impl App {
                 for (carry, states) in comp.carries.iter().zip(&m.items) {
                     let name = data.champions.get(&carry.unit).map_or(carry.unit.as_str(), |c| &c.name);
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 3.0;
-                        ui.label(RichText::new(name).color(Color32::from_gray(215)));
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(name).color(MUTED));
                         for (id, state) in carry.items.iter().zip(states) {
                             let item = &data.items[id];
                             let (border, dim, note) = match state {
                                 ItemState::Owned => (Stroke::new(2.5, GREEN), false, " (ya lo tienes)"),
                                 ItemState::Craftable => (Stroke::new(2.5, GREEN), false, " (lo puedes armar)"),
                                 ItemState::Half => (Stroke::new(2.0, GOLD), false, " (tienes un componente)"),
-                                ItemState::Missing => (Stroke::new(1.0, Color32::from_gray(70)), has_items, ""),
+                                ItemState::Missing => (Stroke::new(1.0, LINE), has_items, ""),
                             };
                             let mut tip = format!("{}{note}", item.name);
                             if let Some([a, b]) = data.recipes.get(id) {
                                 let part = |id: &String| data.items.get(id).map_or("?", |i| i.name.as_str());
                                 tip = format!("{tip}\n{} + {}", part(a), part(b));
                             }
-                            icon(ui, images.get(version, &item.icon), &tip, 30.0, border, dim);
+                            icon(ui, images.get(version, &item.icon), &tip, IconLook { size: 30.0, border, dim });
                         }
                     });
-                    ui.add_space(12.0);
+                    ui.add_space(10.0);
                 }
             });
             if !m.augments.is_empty() {
                 let names: Vec<_> = data.augments.iter().filter(|a| m.augments.contains(&a.key)).map(|a| a.name.as_str()).collect();
-                ui.label(RichText::new(format!("Encaja con: {}", names.join(", "))).color(GREEN));
+                ui.label(RichText::new(format!("Encaja con {}", names.join(", "))).color(GREEN));
             }
         });
-        ui.add_space(6.0);
+        let rect = shown.response.rect;
+        ui.data_mut(|d| d.insert_temp(id, rect));
+        // Franja del color del nivel, a la izquierda.
+        let strip = egui::Rect::from_min_size(rect.left_top() + Vec2::new(6.0, 14.0), Vec2::new(3.0, rect.height() - 28.0));
+        ui.painter().rect_filled(strip, 2, theme::tier_color(&comp.tier));
+        action
     }
+
+    /// Lista de compos. Al reordenarse, cada tarjeta se desliza hasta su nuevo lugar.
+    fn comp_list(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        let mut action = None;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            let top = ui.cursor().top();
+            let view = ui.clip_rect().height();
+            let visible: Vec<usize> = (0..self.ranking.len())
+                .filter(|i| self.styles.is_empty() || self.styles.contains(&self.data.comps[self.ranking[*i].comp].style))
+                .collect();
+            for (n, i) in visible.into_iter().enumerate() {
+                let id = egui::Id::unique(("lugar", self.ranking[i].comp));
+                // Relativo al contenido, para que desplazar la lista no dispare la animación.
+                let target = ui.cursor().top() - top;
+                let shown = ui.ctx().animate_value_with_time(id, target, theme::MOVE);
+                // Sin recorridos más largos que la ventana: solo estorban.
+                let offset = (shown - target).clamp(-view, view);
+                let shift = egui::emath::TSTransform::from_translation(Vec2::new(0.0, offset));
+                let clicked = ui.with_visual_transform(shift, |ui| {
+                    // El recorte también se desplaza; se compensa para no pintar fuera de la lista.
+                    ui.set_clip_rect(ui.clip_rect().translate(-shift.translation));
+                    self.comp_card(ui, i, n == 0)
+                });
+                let clicked = clicked.inner;
+                action = clicked.or(action.take());
+            }
+        });
+        action
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Guía TFT").font(bold(19.0)));
+            theme::tag(ui, &format!("Set {} · {}", data::SET, self.data.patch), ACCENT);
+            ui.add(egui::Label::new(RichText::new(&self.status).small().color(MUTED)).truncate())
+                .on_hover_text(self.error.as_deref().unwrap_or(&self.status));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::pill(ui, "Limpiar (Esc)", false, GOLD).clicked() {
+                    self.clear();
+                }
+                let label = if self.update.is_some() { "Actualizando…" } else { "Actualizar" };
+                if theme::pill(ui, label, false, ACCENT).clicked() && self.update.is_none() {
+                    self.start_update(ui.ctx());
+                }
+                if theme::pill(ui, "Siempre visible", self.on_top, ACCENT).on_hover_text("Mantiene la ventana encima del juego").clicked() {
+                    self.on_top = !self.on_top;
+                    let level = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+                }
+            });
+        });
+    }
+}
+
+fn style_color(style: Style) -> egui::Color32 {
+    // El mismo color del costo del carry que define cada estilo.
+    theme::cost_color(match style {
+        Style::RerollLow => 2,
+        Style::Reroll3 => 3,
+        Style::Fast8 => 4,
+        Style::Fast9 => 5,
+    })
 }
 
 impl eframe::App for App {
@@ -426,25 +514,10 @@ impl eframe::App for App {
             self.clear();
         }
 
-        egui::Panel::top("barra").show(ui, |ui| {
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Set {} · parche {}", data::SET, self.data.patch)).strong());
-                if ui.button("Limpiar (Esc)").clicked() {
-                    self.clear();
-                }
-                if ui.checkbox(&mut self.on_top, "Siempre visible").changed() {
-                    let level = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
-                }
-                if ui.add_enabled(self.update.is_none(), egui::Button::new("Actualizar")).clicked() {
-                    self.start_update(&ctx);
-                }
-                ui.add(egui::Label::new(RichText::new(&self.status).small().color(MUTED)).truncate()).on_hover_text(self.error.as_deref().unwrap_or(&self.status));
-            });
-            ui.add_space(4.0);
-        });
-        egui::Panel::bottom("fuentes").show(ui, |ui| {
+        let bar = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 8));
+        egui::Panel::top("barra").frame(bar).show_separator_line(false).show(ui, |ui| self.top_bar(ui));
+        let foot = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 4));
+        egui::Panel::bottom("fuentes").frame(foot).show_separator_line(false).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(RichText::new("Compos y aumentos:").small().color(MUTED));
@@ -453,19 +526,19 @@ impl eframe::App for App {
             });
         });
 
-        let mut action = egui::Panel::left("selector").resizable(true).default_size(370.0).show(ui, |ui| self.picker(ui)).inner;
-        egui::CentralPanel::default().show(ui, |ui| {
+        let side = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin { left: 14, right: 10, top: 2, bottom: 6 });
+        let picker = egui::Panel::left("selector").frame(side).resizable(true).show_separator_line(false).default_size(378.0);
+        let mut action = picker.show(ui, |ui| self.picker(ui)).inner;
+        let body = egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 14, right: 8, top: 10, bottom: 0 });
+        egui::CentralPanel::default().frame(body).show(ui, |ui| {
+            self.style_filter(ui);
             if self.selection.is_empty() {
                 ui.label(RichText::new("Las mejores compos del meta. Marca lo que te salió y se reordenan.").color(MUTED));
-            } else if let Some(a) = self.chosen(ui) {
-                action = Some(a);
+            } else {
+                action = self.chosen(ui).or(action.take());
             }
-            ui.add_space(6.0);
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                for i in 0..self.ranking.len() {
-                    self.comp_card(ui, i);
-                }
-            });
+            ui.add_space(4.0);
+            action = self.comp_list(ui).or(action.take());
         });
         if let Some(a) = action {
             self.apply(a);
