@@ -15,6 +15,8 @@ pub const LINE: Color32 = Color32::from_rgb(46, 52, 82);
 pub const TEXT: Color32 = Color32::from_rgb(226, 230, 244);
 pub const MUTED: Color32 = Color32::from_rgb(143, 151, 182);
 pub const GOLD: Color32 = Color32::from_rgb(245, 196, 92);
+/// Artefactos.
+pub const ORANGE: Color32 = Color32::from_rgb(255, 146, 72);
 pub const GREEN: Color32 = Color32::from_rgb(84, 222, 150);
 pub const ACCENT: Color32 = Color32::from_rgb(124, 108, 255);
 

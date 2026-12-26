@@ -1,0 +1,133 @@
+{
+ "patch": "19.2b",
+ "artifacts": {
+  "DA_Artifact_AegisOfDawn": {
+   "effect": "Roba armadura a los enemigos pegados al portador y lo cura.",
+   "holders": [["Annie", 4.23, 0.5], ["Braum", 4.07, 0.28], ["Shyvana", 4.04, 0.22], ["Amumu", 4.15, 0.22], ["Kobuko", 4.29, 0.21], ["Ekko", 4.19, 0.2], ["Gragas", 4.44, 0.2], ["Dr. Mundo", 3.74, 0.18], ["Thresh", 4.14, 0.14], ["Wukong", 4.25, 0.14], ["Nasus", 4.41, 0.05]]
+  },
+  "DA_Artifact_AegisOfDusk": {
+   "effect": "Roba resistencia mágica a los enemigos pegados al portador y les hace daño mágico.",
+   "holders": [["Dr. Mundo", 3.78, 0.14], ["Kobuko", 4.39, 0.11], ["Annie", 4.66, 0.07], ["Shyvana", 4.2, 0.06], ["Gragas", 4.58, 0.06], ["Ekko", 4.34, 0.05]]
+  },
+  "DA_Artifact_BlightingJewel": {
+   "effect": "El daño mágico baja la resistencia mágica del objetivo. Cuando llega a 0, da maná.",
+   "holders": [["Seraphine", 3.62, 0.69], ["Renata Glasc", 4.92, 0.3]]
+  },
+  "DA_Artifact_CappaJuice": {
+   "effect": "Cada eliminación da daño de ataque y poder de habilidad para el resto de la partida. Al morir pierde una parte.",
+   "holders": [["Kai'Sa", 4.1, 0.35], ["Draven", 4.19, 0.05]]
+  },
+  "DA_Artifact_Dawncore": {
+   "effect": "La habilidad cuesta menos maná, y cada lanzamiento la abarata más.",
+   "holders": [["Jax", 3.58, 1.1], ["Evelynn", 3.65, 0.76], ["Ahri", 3.89, 0.52], ["Lulu", 3.77, 0.46], ["Renata Glasc", 4.88, 0.34], ["Senna", 4.7, 0.1], ["Vladimir", 3.89, 0.09]]
+  },
+  "DA_Artifact_DeathsDefiance": {
+   "effect": "La mitad del daño recibido llega de a poco, en 4 segundos.",
+   "holders": [["Qiyana", 4.14, 0.32], ["Lee Sin", 3.08, 0.3], ["Briar", 4.37, 0.3], ["Renekton", 4.59, 0.29], ["Yasuo", 4.15, 0.14], ["Viego", 4.41, 0.05]]
+  },
+  "DA_Artifact_EternalPact": {
+   "effect": "Se vincula al aliado con más vida y le da un escudo. Si ese aliado muere, el portador gana maná y poder de habilidad.",
+   "holders": [["Malzahar", 3.96, 0.5], ["Lulu", 3.79, 0.44], ["Ahri", 4.03, 0.38], ["Evelynn", 4.12, 0.29], ["Seraphine", 4.18, 0.13], ["Yuumi", 4.04, 0.11], ["Vladimir", 3.9, 0.08]]
+  },
+  "DA_Artifact_Fishbones": {
+   "effect": "Da 2 de alcance, y cada ataque va a un enemigo al azar.",
+   "holders": [["Qiyana", 3.76, 0.7], ["Senna", 4.38, 0.42], ["Viego", 4.18, 0.28], ["Jhin", 3.97, 0.26], ["Jinx", 4.16, 0.17], ["Ashe", 4.15, 0.15], ["Kai'Sa", 4.32, 0.13], ["Mordekaiser", 3.82, 0.09]]
+  },
+  "DA_Artifact_ForbiddenIdol": {
+   "effect": "La mitad de cada escudo se vuelve vida máxima.",
+   "holders": [["Shyvana", 3.83, 0.43]]
+  },
+  "DA_Artifact_GamblersBlade": {
+   "effect": "Da velocidad de ataque según tu oro, hasta 30, y los ataques pueden soltar oro.",
+   "holders": [["Kai'Sa", 3.5, 0.95], ["Yunara", 4.52, 0.86], ["Jinx", 4.02, 0.31], ["Kayle", 3.91, 0.3], ["Ziggs", 4.18, 0.26], ["Vayne", 3.82, 0.24], ["Twisted Fate", 3.3, 0.21], ["Mordekaiser", 3.71, 0.2], ["Tristana", 4.23, 0.16], ["Mel", 4.03, 0.13], ["Ashe", 4.23, 0.07], ["Aphelios", 4.02, 0.05]]
+  },
+  "DA_Artifact_GoldCollector": {
+   "effect": "Ejecuta a los enemigos con menos del 12 % de vida, y a veces sueltan oro.",
+   "holders": [["Qiyana", 3.7, 0.76], ["Ashe", 3.65, 0.65], ["Viego", 3.83, 0.63], ["Draven", 3.68, 0.56], ["Senna", 4.26, 0.54], ["Jhin", 3.74, 0.49], ["Briar", 4.22, 0.45], ["Jinx", 3.93, 0.4], ["Xayah", 4.27, 0.28], ["Aphelios", 3.86, 0.21], ["Kai'Sa", 4.3, 0.15], ["Vayne", 3.99, 0.07]]
+  },
+  "DA_Artifact_HellfireHatchet": {
+   "effect": "Los ataques pegan según la vida máxima. Con menos vida, ataca más rápido.",
+   "holders": [["Kai'Sa", 3.49, 0.96], ["Briar", 4.32, 0.35], ["Graves", 3.73, 0.26], ["Jax", 4.52, 0.16], ["Mordekaiser", 3.85, 0.06]]
+  },
+  "DA_Artifact_HorizonFocus": {
+   "effect": "Aturdir a un enemigo le quita el 30 % de su vida máxima.",
+   "holders": [["Amumu", 3.53, 0.84], ["Alistar", 4.05, 0.52], ["Braum", 4.22, 0.13]]
+  },
+  "DA_Artifact_Hullcrusher": {
+   "effect": "Si el portador empieza sin aliados al lado, gana vida, daño de ataque y poder de habilidad.",
+   "holders": [["Annie", 4.11, 0.62], ["Braum", 4.05, 0.3], ["Kobuko", 4.2, 0.3], ["Thresh", 4.05, 0.23], ["Amumu", 4.15, 0.22], ["Shyvana", 4.05, 0.21], ["Dr. Mundo", 3.8, 0.12], ["Yorick", 4.06, 0.05]]
+  },
+  "DA_Artifact_InfinityForce": {
+   "effect": "Da un poco de todas las estadísticas.",
+   "holders": [["Qiyana", 4.09, 0.37], ["Briar", 4.31, 0.36], ["Lee Sin", 3.04, 0.34], ["Mordekaiser", 3.6, 0.31], ["Pyke", 3.66, 0.23], ["Smeech", 2.62, 0.2], ["Yorick", 3.94, 0.17], ["Gwen", 3.91, 0.14], ["Evelynn", 4.28, 0.13], ["Vi", 3.46, 0.06], ["Garen", 4.12, 0.06], ["Yasuo", 4.23, 0.06]]
+  },
+  "DA_Artifact_LichBane": {
+   "effect": "Después de cada habilidad, el siguiente ataque hace daño mágico extra.",
+   "holders": [["Jax", 3.64, 1.04], ["Evelynn", 3.87, 0.54], ["Kai'Sa", 3.96, 0.49], ["Ziggs", 4.02, 0.42], ["Yuumi", 3.92, 0.23], ["Ahri", 4.28, 0.13]]
+  },
+  "DA_Artifact_LightshieldCrest": {
+   "effect": "Cada 3 segundos le da un escudo al aliado más herido, según las defensas del portador.",
+   "holders": [["Nasus", 3.91, 0.55], ["Annie", 4.26, 0.47], ["Ekko", 3.95, 0.44], ["Wukong", 3.97, 0.42], ["Kobuko", 4.09, 0.41], ["Dr. Mundo", 3.56, 0.36], ["Amumu", 4.03, 0.34], ["Thresh", 3.99, 0.29], ["Gragas", 4.38, 0.26], ["Shyvana", 4.02, 0.24], ["Braum", 4.15, 0.2], ["Rell", 3.52, 0.19], ["Leona", 4.1, 0.15], ["Yorick", 3.98, 0.13], ["Swain", 4.39, 0.09], ["K'Sante", 4.3, 0.08]]
+  },
+  "DA_Artifact_LudensTempest": {
+   "effect": "El daño que sobra al eliminar a un enemigo salta a los dos más cercanos.",
+   "holders": [["Evelynn", 3.97, 0.44], ["Karthus", 4.31, 0.32], ["Syndra", 4.2, 0.2]]
+  },
+  "DA_Artifact_Manazane": {
+   "effect": "Después de la primera habilidad del combate, devuelve mucho maná.",
+   "holders": [["Senna", 4.46, 0.34], ["Ahri", 4.11, 0.3], ["Evelynn", 4.14, 0.27], ["Yuumi", 3.95, 0.2], ["Lulu", 4.05, 0.18], ["Teemo", 3.42, 0.08]]
+  },
+  "DA_Artifact_Mittens": {
+   "effect": "El portador es más pequeño y rápido, e inmune a ralentización, quemadura y heridas.",
+   "holders": [["Qiyana", 3.93, 0.53], ["Mordekaiser", 3.71, 0.2], ["Nunu & Willump", 3.52, 0.18], ["Jax", 4.5, 0.18], ["Yasuo", 4.22, 0.07], ["Kai'Sa", 4.4, 0.05]]
+  },
+  "DA_Artifact_MogulsMail": {
+   "effect": "Recibir daño da defensas y vida. Al llegar al máximo, genera oro.",
+   "holders": [["Braum", 3.9, 0.45], ["Shyvana", 3.94, 0.32], ["Wukong", 4.08, 0.31], ["Dr. Mundo", 3.64, 0.28], ["Yorick", 3.88, 0.23], ["Thresh", 4.05, 0.23], ["Amumu", 4.16, 0.21], ["Annie", 4.53, 0.2], ["Zac", 3.89, 0.15], ["Kobuko", 4.45, 0.05], ["Gragas", 4.59, 0.05]]
+  },
+  "DA_Artifact_NavoriFlickerblade": {
+   "effect": "Cada ataque suma velocidad de ataque, y cada tres suman daño de ataque y poder de habilidad.",
+   "holders": [["Kai'Sa", 3.96, 0.49], ["Ashe", 3.86, 0.44], ["Ziggs", 4.1, 0.34], ["Jinx", 4.15, 0.18], ["Kayle", 4.04, 0.17], ["Jax", 4.55, 0.13]]
+  },
+  "DA_Artifact_RapidFireCannon": {
+   "effect": "Da alcance, y más con cada eliminación.",
+   "holders": [["Qiyana", 3.93, 0.53], ["Mordekaiser", 3.7, 0.21], ["Jax", 4.49, 0.19]]
+  },
+  "DA_Artifact_SeekersArmguard": {
+   "effect": "Cada eliminación o asistencia suma defensas y poder de habilidad.",
+   "holders": [["Jax", 3.99, 0.69], ["Evelynn", 4.26, 0.15], ["Mordekaiser", 3.77, 0.14]]
+  },
+  "DA_Artifact_SilvermereDawn": {
+   "effect": "Mucho daño de ataque y ataques que aturden, pero muy lentos.",
+   "holders": [["Senna", 3.66, 1.14], ["Qiyana", 3.86, 0.6], ["Draven", 3.72, 0.52]]
+  },
+  "DA_Artifact_StatikkShiv": {
+   "effect": "Cada tercer ataque hace daño mágico a 6 enemigos.",
+   "holders": [["Ziggs", 3.8, 0.64], ["Kayle", 3.81, 0.4], ["Jax", 4.3, 0.38], ["Twisted Fate", 3.42, 0.09]]
+  },
+  "DA_Artifact_TheIndomitable": {
+   "effect": "Da vida, evita los aturdimientos y atrae al objetivo hasta el portador, que casi no se mueve.",
+   "holders": [["Dr. Mundo", 3.47, 0.45], ["Annie", 4.32, 0.41], ["Braum", 4.07, 0.28], ["Kobuko", 4.22, 0.28], ["Shyvana", 4.04, 0.22], ["Amumu", 4.17, 0.2], ["Ekko", 4.19, 0.2], ["Yorick", 3.93, 0.18], ["Gragas", 4.47, 0.17], ["Wukong", 4.25, 0.14], ["Thresh", 4.16, 0.12], ["Swain", 4.37, 0.11], ["Rell", 3.65, 0.06]]
+  },
+  "DA_Artifact_TitanicHydra": {
+   "effect": "Los ataques también golpean a los enemigos de al lado, según la vida máxima.",
+   "holders": [["Kai'Sa", 2.91, 1.54], ["Ashe", 3.46, 0.84], ["Briar", 4.25, 0.42], ["Graves", 3.6, 0.39], ["Vayne", 3.75, 0.31], ["Yasuo", 4.19, 0.1]]
+  },
+  "DA_Artifact_VoidGauntlet": {
+   "effect": "Guarda parte de su vida y, al morir, la descarga como daño mágico a su alrededor.",
+   "holders": [["Kobuko", 4.05, 0.45], ["Dr. Mundo", 3.72, 0.2], ["Nasus", 4.31, 0.15], ["Braum", 4.24, 0.11], ["Shyvana", 4.16, 0.1], ["Swain", 4.4, 0.08], ["Amumu", 4.32, 0.05]]
+  },
+  "DA_Artifact_WitsEnd": {
+   "effect": "Los ataques hacen daño mágico extra, y todo el daño mágico lo cura.",
+   "holders": [["Jax", 4.03, 0.65], ["Kai'Sa", 3.88, 0.57], ["Gwen", 3.71, 0.34], ["Twisted Fate", 3.22, 0.29], ["Mordekaiser", 3.69, 0.22], ["Ziggs", 4.27, 0.17], ["Kayle", 4.13, 0.08]]
+  },
+  "DA_Artifact_ZhonyasParadox": {
+   "effect": "Al 40 % de vida se vuelve invulnerable por 3 segundos, una vez por combate.",
+   "holders": [["Jax", 4.34, 0.34], ["Swain", 4.3, 0.18], ["Mordekaiser", 3.83, 0.08], ["Gwen", 3.98, 0.07], ["Evelynn", 4.34, 0.07], ["Locke", 4.16, 0.06]]
+  },
+  "DA_Item_Artifact_TalismanOfAscension": {
+   "effect": "A los 22 segundos de combate gana muchísima vida, maná y daño.",
+   "holders": [["Jax", 3.77, 0.91], ["Renekton", 4.11, 0.77], ["Seraphine", 3.91, 0.4], ["Nasus", 4.13, 0.33], ["Annie", 4.44, 0.29], ["Shyvana", 4.01, 0.25], ["Vayne", 3.86, 0.2], ["Dr. Mundo", 3.76, 0.16]]
+  }
+ }
+}

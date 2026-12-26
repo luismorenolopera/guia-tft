@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::artifacts;
 use crate::data::{Comp, GameData};
 
 #[derive(Default, Clone, PartialEq)]
@@ -50,6 +51,16 @@ pub struct Match {
     pub items: Vec<Vec<ItemState>>,
     /// Aumentos elegidos que favorecen esta compo.
     pub augments: Vec<String>,
+    /// Artefactos elegidos y el campeón de la compo que mejor los usa.
+    pub artifacts: Vec<ArtifactUse>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArtifactUse {
+    pub item: String,
+    pub unit: String,
+    pub place: f32,
+    pub gain: f32,
 }
 
 /// Peso de los objetos según la importancia del portador (OP.GG los lista en orden).
@@ -84,7 +95,9 @@ fn best_craft<'a>(
             return;
         }
         if let Some([a, b]) = data.recipes.get(wants[i].id) {
-            let need = |id: &str| if a == b { 2 } else { u32::from(id == a || id == b) };
+            let need = |id: &str| {
+                if a == b { 2 } else { u32::from(id == a || id == b) }
+            };
             let ok = |id: &String| have.get(id).copied().unwrap_or(0) >= need(id);
             if ok(a) && ok(b) {
                 remove(have, a);
@@ -142,7 +155,9 @@ fn score_comp(index: usize, comp: &Comp, sel: &Selection, data: &GameData) -> Ma
         if picked.contains(&i) {
             continue;
         }
-        let Some(recipe) = data.recipes.get(w.id) else { continue };
+        let Some(recipe) = data.recipes.get(w.id) else {
+            continue;
+        };
         if let Some(c) = recipe.iter().find(|c| have.contains_key(*c)) {
             remove(&mut have, c);
             states[w.at.0][w.at.1] = ItemState::Half;
@@ -176,7 +191,22 @@ fn score_comp(index: usize, comp: &Comp, sel: &Selection, data: &GameData) -> Ma
         }
     }
 
-    Match { comp: index, score, items: states, augments }
+    // 7. Artefactos: suman lo que mejora el campeón de la compo que más los aprovecha.
+    let mut uses = Vec::new();
+    for item in sel.items.keys() {
+        let Some((holder, points)) = data.artifacts.get(item).and_then(|a| artifacts::best_holder(a, comp)) else {
+            continue;
+        };
+        score += points;
+        uses.push(ArtifactUse {
+            item: item.clone(),
+            unit: holder.key().to_string(),
+            place: holder.place,
+            gain: holder.gain,
+        });
+    }
+
+    Match { comp: index, score, items: states, augments, artifacts: uses }
 }
 
 /// Todas las compos, de mejor a peor para esta selección.
@@ -253,6 +283,23 @@ mod tests {
         assert!(d.augments.iter().any(|a| a.key == "Pentakill Crown"));
         let r = rank(&d, &s);
         assert_eq!(d.comps[r[0].comp].main_trait.as_deref(), Some("Pentakill"));
+    }
+
+    #[test]
+    fn an_artifact_lifts_the_comps_of_its_best_holders() {
+        let d = data();
+        let mut s = Selection::default();
+        add(&mut s.items, "DA_Artifact_TitanicHydra");
+        let r = rank(&d, &s);
+        // Kai'Sa es, de lejos, quien más mejora con la Hidra Titánica.
+        assert!(d.comps[r[0].comp].key.contains("Kai'Sa"));
+        assert_eq!(r[0].artifacts[0].unit, "Kai'Sa");
+        // Una compo sin buenos portadores no gana nada.
+        let plain = rank(&d, &Selection::default());
+        let score = |r: &[Match]| {
+            r.iter().find(|m| d.comps[m.comp].key == "Prodigy Malzahar").map(|m| (m.score, m.artifacts.len()))
+        };
+        assert_eq!(score(&r), score(&plain));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod artifacts;
 mod boards;
 mod data;
 mod images;
@@ -7,7 +8,7 @@ mod score;
 mod theme;
 mod traits;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
@@ -15,11 +16,12 @@ use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 use data::{GameData, Sources, Style, normalize};
 use images::Images;
 use score::{ItemState, Match, Selection};
-use theme::{ACCENT, CARD, CARD_HOVER, GOLD, GREEN, IconLook, LINE, MUTED, PANEL, TEXT, bold, heading, icon};
+use theme::{ACCENT, CARD, CARD_HOVER, GOLD, GREEN, IconLook, LINE, MUTED, ORANGE, PANEL, TEXT, bold, heading, icon};
 
 /// Segundos que el botón muestra "¡Copiada!".
 const COPIED_TIME: f64 = 1.6;
 
+type HoldersResult = (String, String, Result<Vec<artifacts::Holder>, String>);
 type BoardResult = (String, Result<boards::Board, String>);
 type Update = Result<(Sources, GameData), String>;
 
@@ -28,6 +30,7 @@ enum Tab {
     Champions,
     Augments,
     Items,
+    Artifacts,
 }
 
 /// Lo que pidió el jugador con un clic.
@@ -55,6 +58,9 @@ struct App {
     /// Tableros por página de OP.GG.
     boards: HashMap<String, boards::State>,
     board_jobs: (Sender<BoardResult>, Receiver<BoardResult>),
+    /// Artefactos ya pedidos a OP.GG, y sus respuestas con el parche al que pertenecen.
+    asked: HashSet<String>,
+    holder_jobs: (Sender<HoldersResult>, Receiver<HoldersResult>),
     /// Compo con el tablero abierto.
     open: Option<usize>,
     mirrored: bool,
@@ -91,6 +97,8 @@ impl App {
             copied: None,
             boards: boards::embedded(&patch),
             board_jobs: channel(),
+            asked: HashSet::new(),
+            holder_jobs: channel(),
             open: None,
             mirrored: false,
             on_top: false,
@@ -114,8 +122,10 @@ impl App {
         self.error = None;
     }
 
-    fn poll_update(&mut self) {
-        let Some(result) = self.update.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
+    fn poll_update(&mut self, ctx: &egui::Context) {
+        let Some(result) = self.update.as_ref().and_then(|rx| rx.try_recv().ok()) else {
+            return;
+        };
         self.update = None;
         match result {
             Ok((sources, data)) => {
@@ -128,6 +138,8 @@ impl App {
                 self.data = data;
                 self.status = "Datos al día".into();
                 self.images.retry_failed();
+                self.asked.clear();
+                self.ask_holders(ctx);
                 self.ranking = score::rank(&self.data, &self.selection);
             }
             Err(e) => {
@@ -170,6 +182,43 @@ impl App {
         }
     }
 
+    /// Pide los portadores de los artefactos marcados si los incluidos son de otro parche.
+    fn ask_holders(&mut self, ctx: &egui::Context) {
+        if self.data.patch == self.data.artifacts_patch {
+            return;
+        }
+        for id in self.selection.items.keys().filter(|id| self.data.artifacts.contains_key(*id)) {
+            if !self.asked.insert(id.clone()) {
+                continue;
+            }
+            let (tx, ctx, patch, id) = (self.holder_jobs.0.clone(), ctx.clone(), self.data.patch.clone(), id.clone());
+            std::thread::spawn(move || {
+                let result = artifacts::load(&patch, &id);
+                let _ = tx.send((patch, id, result));
+                ctx.request_repaint();
+            });
+        }
+    }
+
+    fn poll_holders(&mut self) {
+        while let Ok((patch, id, result)) = self.holder_jobs.1.try_recv() {
+            match result {
+                Ok(holders) if patch == self.data.patch => {
+                    if let Some(a) = self.data.artifacts.get_mut(&id) {
+                        a.holders = holders;
+                    }
+                    self.ranking = score::rank(&self.data, &self.selection);
+                }
+                Ok(_) => {}
+                // Se queda con la copia incluida y lo reintenta la próxima vez que se marque.
+                Err(e) => {
+                    eprintln!("artefacto {id}: {e}");
+                    self.asked.remove(&id);
+                }
+            }
+        }
+    }
+
     fn apply(&mut self, action: Action, ctx: &egui::Context) {
         if let Action::Board(comp) = action {
             return self.toggle_board(comp, ctx);
@@ -184,6 +233,7 @@ impl App {
             Action::Augment(id) => toggle(&mut s.augments, id),
             Action::Board(_) => {}
         }
+        self.ask_holders(ctx);
         self.ranking = score::rank(&self.data, &self.selection);
     }
 
@@ -254,10 +304,15 @@ impl App {
         let query = normalize(search.trim());
 
         ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            for (t, name) in [(Tab::Champions, "Campeones"), (Tab::Augments, "Aumentos"), (Tab::Items, "Objetos")] {
-                // Al buscar se muestran las tres secciones a la vez.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+            for (t, name) in [
+                (Tab::Champions, "Campeones"),
+                (Tab::Augments, "Aumentos"),
+                (Tab::Items, "Objetos"),
+                (Tab::Artifacts, "Artefactos"),
+            ] {
+                // Al buscar se muestran todas las secciones a la vez.
                 let on = !query.is_empty() || *tab == t;
                 if theme::pill(ui, name, on, ACCENT).clicked() {
                     *tab = t;
@@ -316,6 +371,24 @@ impl App {
                     });
                 }
             }
+            if shows(Tab::Artifacts) {
+                let list = data.artifacts.iter().filter_map(|(id, a)| Some((id, a, data.items.get(id)?)));
+                let list: Vec<_> = list.filter(|(_, _, i)| matches(&query, [&i.name, &i.key])).collect();
+                if !list.is_empty() {
+                    heading(ui, "ARTEFACTOS");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+                        for (id, artifact, item) in list {
+                            let on = selection.items.contains_key(id);
+                            let look = IconLook { size: 48.0, border: pick_border(on, ORANGE), dim: false };
+                            let tip = format!("{}\n{}", item.name, artifact.effect);
+                            if icon(ui, images.get(version, &item.icon), &tip, look).clicked() {
+                                action = Some(Action::Item(id.clone(), !on));
+                            }
+                        }
+                    });
+                }
+            }
             if shows(Tab::Augments) {
                 let list: Vec<_> = data.augments.iter().filter(|a| matches(&query, [&a.name, &a.key])).collect();
                 if !list.is_empty() {
@@ -355,16 +428,24 @@ impl App {
             let look = || IconLook { size: 32.0, border: Stroke::new(1.5, GREEN), dim: false };
             for (list, is_component) in [(&selection.components, true), (&selection.items, false)] {
                 for (id, n) in list {
-                    let Some(item) = data.items.get(id) else { continue };
+                    let Some(item) = data.items.get(id) else {
+                        continue;
+                    };
                     for _ in 0..*n {
                         if icon(ui, images.get(version, &item.icon), &item.name, look()).clicked() {
-                            action = Some(if is_component { Action::Component(id.clone(), false) } else { Action::Item(id.clone(), false) });
+                            action = Some(if is_component {
+                                Action::Component(id.clone(), false)
+                            } else {
+                                Action::Item(id.clone(), false)
+                            });
                         }
                     }
                 }
             }
             for key in &selection.units {
-                let Some(c) = data.champions.get(key) else { continue };
+                let Some(c) = data.champions.get(key) else {
+                    continue;
+                };
                 if icon(ui, images.get(version, &c.icon), &c.name, look()).clicked() {
                     action = Some(Action::Unit(key.clone()));
                 }
@@ -375,6 +456,59 @@ impl App {
                 }
             }
         });
+        action
+    }
+
+    /// Cómo se juega cada artefacto marcado: qué hace y a quién dárselo.
+    fn artifact_guide(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        const SHOWN: usize = 6;
+        let Self { data, images, selection, .. } = self;
+        let version = data.version.as_str();
+        let mut action = None;
+        for (id, artifact) in data.artifacts.iter().filter(|(id, _)| selection.items.contains_key(*id)) {
+            let item = &data.items[id];
+            let frame =
+                egui::Frame::new().fill(CARD).stroke(Stroke::new(1.0, ORANGE.gamma_multiply(0.6))).corner_radius(12);
+            // El margen derecho deja la tarjeta alineada con las compos, que ceden espacio a la barra.
+            frame
+                .inner_margin(egui::Margin::symmetric(14, 10))
+                .outer_margin(egui::Margin { right: 6, ..Default::default() })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        icon(
+                            ui,
+                            images.get(version, &item.icon),
+                            &item.name,
+                            IconLook { size: 40.0, border: Stroke::new(1.5, ORANGE), dim: false },
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&item.name).font(bold(14.0)));
+                            ui.label(RichText::new(&artifact.effect).color(MUTED));
+                        });
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_sized([62.0, 34.0], egui::Label::new(RichText::new("Dáselo a").color(MUTED)));
+                        for h in artifact.holders.iter().take(SHOWN) {
+                            let Some(c) = data.champions.get(h.key()) else {
+                                continue;
+                            };
+                            let border = pick_border(selection.units.contains(&c.key), theme::cost_color(c.cost));
+                            let tip = format!(
+                                "{}\nCon él queda en promedio {:.2}, y mejora {:.2} puestos",
+                                c.name, h.place, h.gain
+                            );
+                            if icon(ui, images.get(version, &c.icon), &tip, IconLook { size: 34.0, border, dim: false })
+                                .clicked()
+                            {
+                                action = Some(Action::Unit(c.key.clone()));
+                            }
+                            ui.label(RichText::new(format!("+{:.2}", h.gain)).font(bold(12.0)).color(GREEN));
+                        }
+                        ui.label(RichText::new("puestos mejor que su promedio").small().color(MUTED));
+                    });
+                });
+        }
         action
     }
 
@@ -487,7 +621,8 @@ impl App {
                 }
             });
             ui.add_space(4.0);
-            let has_items = !selection.components.is_empty() || !selection.items.is_empty();
+            let has_items =
+                !selection.components.is_empty() || selection.items.keys().any(|id| !data.artifacts.contains_key(id));
             ui.horizontal_wrapped(|ui| {
                 // Misma altura que los íconos, para que los nombres queden centrados.
                 ui.spacing_mut().interact_size.y = 30.0;
@@ -515,8 +650,21 @@ impl App {
                     ui.add_space(10.0);
                 }
             });
+            for a in &m.artifacts {
+                let (item, unit) = (&data.items[&a.item], &data.champions[&a.unit]);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().interact_size.y = 30.0;
+                    let look = IconLook { size: 30.0, border: Stroke::new(2.0, ORANGE), dim: false };
+                    icon(ui, images.get(version, &item.icon), &item.name, look);
+                    ui.label(RichText::new(format!("Dáselo a {}", unit.name)).color(ORANGE)).on_hover_text(format!(
+                        "Con él queda en promedio {:.2}, y mejora {:.2} puestos",
+                        a.place, a.gain
+                    ));
+                });
+            }
             if !m.augments.is_empty() {
-                let names: Vec<_> = data.augments.iter().filter(|a| m.augments.contains(&a.key)).map(|a| a.name.as_str()).collect();
+                let names: Vec<_> =
+                    data.augments.iter().filter(|a| m.augments.contains(&a.key)).map(|a| a.name.as_str()).collect();
                 ui.label(RichText::new(format!("Encaja con {}", names.join(", "))).color(GREEN));
             }
             let fade = ui.ctx().animate_bool_with_time(id.with("tablero"), *open == Some(m.comp), theme::MOVE);
@@ -674,8 +822,9 @@ fn style_color(style: Style) -> egui::Color32 {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.poll_update();
+        self.poll_update(&ctx);
         self.poll_boards();
+        self.poll_holders();
         self.images.poll(&ctx);
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.clear();
@@ -689,20 +838,29 @@ impl eframe::App for App {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(RichText::new("Compos y aumentos:").small().color(MUTED));
                 ui.hyperlink_to(RichText::new("OP.GG").small(), "https://op.gg/tft/meta-trends/comps");
-                ui.label(RichText::new(format!("({}). Proyecto de fans, sin aval de Riot Games.", self.data.updated)).small().color(MUTED));
+                ui.label(
+                    RichText::new(format!("({}). Proyecto de fans, sin aval de Riot Games.", self.data.updated))
+                        .small()
+                        .color(MUTED),
+                );
             });
         });
 
         let side = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin { left: 14, right: 10, top: 2, bottom: 6 });
-        let picker = egui::Panel::left("selector").frame(side).resizable(true).show_separator_line(false).default_size(378.0);
+        let picker =
+            egui::Panel::left("selector").frame(side).resizable(true).show_separator_line(false).default_size(400.0);
         let mut action = picker.show(ui, |ui| self.picker(ui)).inner;
-        let body = egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 14, right: 8, top: 10, bottom: 0 });
+        let body =
+            egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 14, right: 8, top: 10, bottom: 0 });
         egui::CentralPanel::default().frame(body).show(ui, |ui| {
             self.style_filter(ui);
             if self.selection.is_empty() {
-                ui.label(RichText::new("Las mejores compos del meta. Marca lo que te salió y se reordenan.").color(MUTED));
+                ui.label(
+                    RichText::new("Las mejores compos del meta. Marca lo que te salió y se reordenan.").color(MUTED),
+                );
             } else {
                 action = self.chosen(ui).or(action.take());
+                action = self.artifact_guide(ui).or(action.take());
             }
             ui.add_space(4.0);
             action = self.comp_list(ui).or(action.take());

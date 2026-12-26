@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::artifacts::{self, Artifact};
 use crate::traits;
 
 /// Set que muestra la app. Todo lo que no sea de este set se descarta.
@@ -141,6 +142,9 @@ pub struct GameData {
     /// Rasgos del set, por id de Data Dragon.
     pub traits: BTreeMap<String, traits::Trait>,
     pub items: BTreeMap<String, Item>,
+    /// Por id de objeto. `artifacts_patch` es el parche de estos datos.
+    pub artifacts: BTreeMap<String, Artifact>,
+    pub artifacts_patch: String,
     pub recipes: HashMap<String, [String; 2]>,
     pub components: Vec<String>,
     pub augments: Vec<Augment>,
@@ -196,7 +200,9 @@ impl Sources {
     }
 
     fn write_cache(&self) -> std::io::Result<()> {
-        let Some(dir) = cache_dir() else { return Ok(()) };
+        let Some(dir) = cache_dir() else {
+            return Ok(());
+        };
         for (key, text) in &self.ddragon {
             let path = dir.join(&self.version).join(format!("{key}.json"));
             if let Some(parent) = path.parent() {
@@ -336,7 +342,7 @@ fn mentions(text: &str, name: &str) -> bool {
 }
 
 /// Celdas de las filas de datos de las tablas Markdown (sin encabezados ni separadores).
-fn table_rows(md: &str) -> impl Iterator<Item = Vec<&str>> {
+pub fn table_rows(md: &str) -> impl Iterator<Item = Vec<&str>> {
     md.lines()
         .filter_map(|l| l.trim().strip_prefix('|')?.strip_suffix('|'))
         .map(|l| l.split('|').map(str::trim).collect::<Vec<_>>())
@@ -442,6 +448,9 @@ impl GameData {
         .filter(|c| items.contains_key(c))
         .collect();
 
+        let snapshot = artifacts::embedded()?;
+        let artifacts = snapshot.artifacts.into_iter().filter(|(id, _)| items.contains_key(id)).collect();
+
         // Compos.
         let codes: HashMap<String, u32> = serde_json::from_str(include_str!("../assets/planner_codes.json"))
             .map_err(|e| format!("códigos del planificador: {e}"))?;
@@ -454,7 +463,9 @@ impl GameData {
             if c.len() < 10 || c[0].parse::<u32>().is_err() {
                 continue;
             }
-            let Ok(avg_place) = c[3].parse::<f32>() else { continue };
+            let Ok(avg_place) = c[3].parse::<f32>() else {
+                continue;
+            };
             // El rasgo más largo que encaje: "True Damage" antes que otro más corto.
             let main = traits.iter().filter(|(en, _)| c[1].starts_with(en.as_str())).max_by_key(|(en, _)| en.len());
             let mut name = match main {
@@ -552,6 +563,8 @@ impl GameData {
             champions,
             traits: trait_info,
             items,
+            artifacts,
+            artifacts_patch: snapshot.patch,
             recipes,
             components,
             augments,
