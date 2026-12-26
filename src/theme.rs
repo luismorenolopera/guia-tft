@@ -79,6 +79,8 @@ pub fn cost_color(cost: u32) -> Color32 {
         2 => Color32::from_rgb(56, 189, 118),
         3 => Color32::from_rgb(72, 144, 255),
         4 => Color32::from_rgb(214, 84, 232),
+        // Se desbloquean durante la partida.
+        7 => Color32::from_rgb(92, 220, 226),
         _ => GOLD,
     }
 }

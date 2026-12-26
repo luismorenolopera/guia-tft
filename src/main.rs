@@ -4,6 +4,7 @@ mod artifacts;
 mod boards;
 mod data;
 mod images;
+mod late;
 mod score;
 mod theme;
 mod traits;
@@ -53,12 +54,14 @@ struct App {
     tab: Tab,
     /// Estilos marcados en el filtro. Vacío = todos.
     styles: Vec<Style>,
-    /// Última compo copiada y el momento en que se copió.
-    copied: Option<(usize, f64)>,
+    /// Mostrar solo las compos que usan campeones de costo 7.
+    sevens: bool,
+    /// Último código copiado y el momento en que se copió.
+    copied: Option<(String, f64)>,
     /// Tableros por página de OP.GG.
     boards: HashMap<String, boards::State>,
     board_jobs: (Sender<BoardResult>, Receiver<BoardResult>),
-    /// Artefactos ya pedidos a OP.GG, y sus respuestas con el parche al que pertenecen.
+    /// Artefactos y tableros incompletos ya pedidos a OP.GG, y las respuestas de los artefactos con su parche.
     asked: HashSet<String>,
     holder_jobs: (Sender<HoldersResult>, Receiver<HoldersResult>),
     /// Compo con el tablero abierto.
@@ -94,6 +97,7 @@ impl App {
             search: String::new(),
             tab: Tab::Champions,
             styles: Vec::new(),
+            sevens: false,
             copied: None,
             boards: boards::embedded(&patch),
             board_jobs: channel(),
@@ -157,10 +161,19 @@ impl App {
         }
         self.open = Some(comp);
         let slug = boards::slug(&self.data.comps[comp]);
-        if matches!(self.boards.get(&slug), Some(boards::State::Ready(_) | boards::State::Loading)) {
-            return;
+        match self.boards.get(&slug) {
+            Some(boards::State::Loading) => return,
+            Some(boards::State::Ready(board)) => {
+                // Si OP.GG cambió los campeones de la compo, se busca el tablero nuevo sin quitar el que hay.
+                let placed = |u: &String| self.data.champions[u].ids.iter().any(|id| board.cells.contains_key(id));
+                if self.data.comps[comp].units.iter().all(placed) || !self.asked.insert(slug.clone()) {
+                    return;
+                }
+            }
+            _ => {
+                self.boards.insert(slug.clone(), boards::State::Loading);
+            }
         }
-        self.boards.insert(slug.clone(), boards::State::Loading);
         let (tx, ctx, patch) = (self.board_jobs.0.clone(), ctx.clone(), self.data.patch.clone());
         std::thread::spawn(move || {
             let result = boards::load(&patch, &slug);
@@ -175,6 +188,9 @@ impl App {
                 Ok(board) => boards::State::Ready(board),
                 Err(e) => {
                     eprintln!("tablero {slug}: {e}");
+                    if matches!(self.boards.get(&slug), Some(boards::State::Ready(_))) {
+                        continue;
+                    }
                     boards::State::Failed
                 }
             };
@@ -515,8 +531,9 @@ impl App {
     fn style_filter(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(6.0);
-            if theme::pill(ui, "Todas", self.styles.is_empty(), GOLD).clicked() {
+            if theme::pill(ui, "Todas", self.styles.is_empty() && !self.sevens, GOLD).clicked() {
                 self.styles.clear();
+                self.sevens = false;
             }
             for style in Style::ALL {
                 let n = self.data.comps.iter().filter(|c| c.style == style).count();
@@ -530,6 +547,11 @@ impl App {
                     }
                 }
             }
+            let n = self.data.comps.iter().filter(|c| c.has_seven(&self.data.champions)).count();
+            let r = theme::pill(ui, &format!("Costo 7  {n}"), self.sevens, theme::cost_color(late::COST));
+            if r.on_hover_text("Compos que terminan con Rakan, Sona, Barón Nashor o Smeech").clicked() {
+                self.sevens = !self.sevens;
+            }
         });
     }
 
@@ -540,7 +562,6 @@ impl App {
         let comp = &data.comps[m.comp];
         let mut action = None;
         let id = egui::Id::unique(("compo", m.comp));
-        let now = ui.input(|i| i.time);
 
         // Se usa el rectángulo del cuadro anterior para saber si el cursor está encima.
         let last = ui.data(|d| d.get_temp::<egui::Rect>(id));
@@ -563,15 +584,7 @@ impl App {
                 ui.label(RichText::new(&comp.name).font(bold(17.0))).on_hover_text(&comp.key);
                 theme::tag(ui, comp.style.label(), style_color(comp.style)).on_hover_text(comp.style.hint());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let done = copied.as_ref().is_some_and(|(key, at)| *key == m.comp && now - at < COPIED_TIME);
-                    let label = if done { "¡Copiada!" } else { "Copiar" };
-                    let r = theme::pill(ui, label, done, GREEN);
-                    if r.on_hover_text("Copia el código. En TFT, abre el Planificador de equipos y pégalo.").clicked() {
-                        ui.ctx().copy_text(comp.team_code.clone());
-                        *copied = Some((m.comp, now));
-                        // Un cuadro más cuando toca volver a "Copiar".
-                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(COPIED_TIME + 0.05));
-                    }
+                    copy_button(ui, "Copiar", &comp.team_code, copied);
                     let is_open = *open == Some(m.comp);
                     if theme::pill(ui, "Tablero", is_open, ACCENT).on_hover_text("Dónde poner cada campeón").clicked() {
                         action = Some(Action::Board(m.comp));
@@ -650,6 +663,31 @@ impl App {
                     ui.add_space(10.0);
                 }
             });
+            for l in &comp.late {
+                let seven = &data.champions[&l.unit];
+                let names = |list: &[String]| list.iter().map(|u| data.champions[u].name.as_str()).collect::<Vec<_>>().join(", ");
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().interact_size.y = 30.0;
+                    let border = pick_border(selection.units.contains(&l.unit), theme::cost_color(seven.cost));
+                    let mut tip = seven.name.clone();
+                    if let Some(steps) = data.unlock.get(&l.unit) {
+                        tip = format!("{tip}\nCómo se desbloquea:\n• {}", steps.join("\n• "));
+                    }
+                    if icon(ui, images.get(version, &seven.icon), &tip, IconLook { size: 30.0, border, dim: false }).clicked() {
+                        action = Some(Action::Unit(l.unit.clone()));
+                    }
+                    let mut text = format!("Final con {} en nivel {}", seven.name, l.level);
+                    if !l.also.is_empty() {
+                        text += &format!(", entra {}", names(&l.also));
+                    }
+                    if !l.out.is_empty() {
+                        text += &format!(", sale {}", names(&l.out));
+                    }
+                    ui.label(RichText::new(text).color(theme::cost_color(seven.cost)))
+                        .on_hover_text(format!("Tablero final más jugado con {}: {} partidas del parche {}", seven.name, l.games, data.late_patch));
+                    copy_button(ui, "Copiar final", &l.team_code, copied);
+                });
+            }
             for a in &m.artifacts {
                 let (item, unit) = (&data.items[&a.item], &data.champions[&a.unit]);
                 ui.horizontal(|ui| {
@@ -688,7 +726,11 @@ impl App {
             let top = ui.cursor().top();
             let view = ui.clip_rect().height();
             let visible: Vec<usize> = (0..self.ranking.len())
-                .filter(|i| self.styles.is_empty() || self.styles.contains(&self.data.comps[self.ranking[*i].comp].style))
+                .filter(|i| {
+                    let comp = &self.data.comps[self.ranking[*i].comp];
+                    (self.styles.is_empty() || self.styles.contains(&comp.style))
+                        && (!self.sevens || comp.has_seven(&self.data.champions))
+                })
                 .collect();
             for (n, i) in visible.into_iter().enumerate() {
                 let id = egui::Id::unique(("lugar", self.ranking[i].comp));
@@ -731,6 +773,19 @@ impl App {
                 }
             });
         });
+    }
+}
+
+/// Copia un código del planificador y lo confirma por un momento en el mismo botón.
+fn copy_button(ui: &mut egui::Ui, label: &str, code: &str, copied: &mut Option<(String, f64)>) {
+    let now = ui.input(|i| i.time);
+    let done = copied.as_ref().is_some_and(|(last, at)| last == code && now - at < COPIED_TIME);
+    let r = theme::pill(ui, if done { "¡Copiada!" } else { label }, done, GREEN);
+    if r.on_hover_text("Copia el código. En TFT, abre el Planificador de equipos y pégalo.").clicked() {
+        ui.ctx().copy_text(code.to_string());
+        *copied = Some((code.to_string(), now));
+        // Un cuadro más cuando toca volver al texto normal.
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(COPIED_TIME + 0.05));
     }
 }
 

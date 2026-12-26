@@ -1,0 +1,36 @@
+{
+"patch": "19.2b",
+"unlock": {
+"Rakan": ["Nivel 8 o más", "Ganar 4 combates seguidos", "Perder 3 combates seguidos"],
+"Sona": ["Nivel 10", "Inspirar 20 veces en combate a campeones de Collab"],
+"Baron Nashor": ["Reunir a los 5 miembros de su banda", "Hacer 60.000 de daño con tu Malzahar más fuerte"],
+"Smeech": ["Nivel 9", "Activar 9 o más rasgos que no sean únicos"]
+},
+"boards": [
+{"comp": "choreographer-mordekaiser", "unit": "Rakan", "level": 9, "games": 180, "out": ["Nidalee"], "also": []},
+{"comp": "choreographer-mordekaiser", "unit": "Sona", "level": 10, "games": 39, "out": [], "also": []},
+{"comp": "trickshot-vayne", "unit": "Rakan", "level": 9, "games": 194, "out": ["Pyke"], "also": []},
+{"comp": "swiftstriker-kayle", "unit": "Rakan", "level": 10, "games": 85, "out": [], "also": []},
+{"comp": "swiftstriker-kayle", "unit": "Sona", "level": 10, "games": 59, "out": [], "also": []},
+{"comp": "classical-jhin", "unit": "Rakan", "level": 9, "games": 124, "out": ["Smeech"], "also": []},
+{"comp": "classical-jhin", "unit": "Sona", "level": 10, "games": 80, "out": [], "also": []},
+{"comp": "jazz-jinx", "unit": "Rakan", "level": 10, "games": 106, "out": [], "also": []},
+{"comp": "jazz-jinx", "unit": "Sona", "level": 10, "games": 38, "out": [], "also": []},
+{"comp": "pentakill-kayle", "unit": "Rakan", "level": 9, "games": 32, "out": ["Gnar"], "also": []},
+{"comp": "prodigy-malzahar", "unit": "Baron Nashor", "level": 8, "games": 351, "out": ["Neeko"], "also": []},
+{"comp": "ionic-spark-jinx", "unit": "Rakan", "level": 10, "games": 71, "out": [], "also": []},
+{"comp": "bodyguard-ahri", "unit": "Rakan", "level": 9, "games": 248, "out": ["Smeech"], "also": []},
+{"comp": "bodyguard-ahri", "unit": "Sona", "level": 10, "games": 161, "out": [], "also": []},
+{"comp": "juggernaut-vayne", "unit": "Rakan", "level": 10, "games": 38, "out": [], "also": []},
+{"comp": "arcanist-aurora", "unit": "Rakan", "level": 9, "games": 73, "out": [], "also": []},
+{"comp": "arcanist-aurora", "unit": "Smeech", "level": 9, "games": 33, "out": [], "also": []},
+{"comp": "gu-feng-xayah", "unit": "Rakan", "level": 10, "games": 45, "out": [], "also": []},
+{"comp": "gu-feng-xayah", "unit": "Sona", "level": 10, "games": 70, "out": [], "also": []},
+{"comp": "choreographer-ahri", "unit": "Rakan", "level": 9, "games": 40, "out": ["Viego"], "also": ["Dr. Mundo"]},
+{"comp": "heartsteel-aphelios", "unit": "Rakan", "level": 9, "games": 147, "out": ["Dr. Mundo"], "also": []},
+{"comp": "heartsteel-aphelios", "unit": "Sona", "level": 10, "games": 40, "out": [], "also": []},
+{"comp": "pentakill-mel-mordekaiser", "unit": "Sona", "level": 10, "games": 23, "out": ["Kayle"], "also": ["Nidalee"]},
+{"comp": "swiftstriker-zeri", "unit": "Rakan", "level": 9, "games": 21, "out": ["Gragas"], "also": []},
+{"comp": "swiftstriker-zeri", "unit": "Smeech", "level": 9, "games": 67, "out": ["Gragas"], "also": []}
+]
+}

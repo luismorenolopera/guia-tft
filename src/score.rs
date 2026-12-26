@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::artifacts;
+use crate::late;
 use crate::data::{Comp, GameData};
 
 #[derive(Default, Clone, PartialEq)]
@@ -165,13 +166,15 @@ fn score_comp(index: usize, comp: &Comp, sel: &Selection, data: &GameData) -> Ma
         }
     }
 
-    // 4. Campeones.
+    // 4. Campeones. Uno de costo 7 pesa como un carry: define el final de la partida.
     let unit_points = |u: &str| match comp.carries.iter().position(|c| c.unit == u) {
         Some(0) => 8.0,
         Some(_) => 6.0,
+        None if data.champions.get(u).is_some_and(|c| c.cost == late::COST) => 8.0,
         None => 3.5,
     };
     score += comp.units.iter().filter(|u| sel.units.contains(*u)).map(|u| unit_points(u)).sum::<f32>();
+    score += comp.late.iter().filter(|l| sel.units.contains(&l.unit)).map(|l| unit_points(&l.unit)).sum::<f32>();
 
     // 5. Emblemas: ayudan a la compo de ese rasgo aunque OP.GG no los liste como objeto.
     if let Some(main) = &comp.main_trait {
@@ -300,6 +303,14 @@ mod tests {
             r.iter().find(|m| d.comps[m.comp].key == "Prodigy Malzahar").map(|m| (m.score, m.artifacts.len()))
         };
         assert_eq!(score(&r), score(&plain));
+    }
+
+    #[test]
+    fn a_seven_cost_lifts_comps_that_end_with_it() {
+        let d = data();
+        let mut s = Selection::default();
+        s.units.insert("Baron Nashor".into());
+        assert_eq!(d.comps[rank(&d, &s)[0].comp].key, "Prodigy Malzahar");
     }
 
     #[test]

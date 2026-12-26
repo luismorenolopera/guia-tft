@@ -8,6 +8,7 @@ campeones y aumentos, y las compos se reordenan al instante.
 - **Componentes y objetos:** clic suma uno, clic derecho lo quita.
 - **Campeones y aumentos:** clic marca o desmarca.
 - **Artefactos:** marca el que te salió. Verás qué hace, a quién dárselo, y las compos que lo aprovechan suben.
+- **Costo 7:** cada compo dice con qué campeón de costo 7 suele terminar, en qué nivel y a quién reemplaza. **Copiar final** copia esa versión.
 - **Copiar:** copia el código de la compo. En TFT, abre el Planificador de equipos y pégalo.
 - **Rasgos:** cada compo muestra sus rasgos activos, con el color de su nivel. Deja el cursor encima para ver quién los da.
 - **Tablero:** muestra dónde va cada campeón, con el frente arriba. **Reflejar** lo pasa al otro lado.
@@ -45,6 +46,11 @@ En esa copia, los campeones de `estimated` no tenían tableros en su compo y usa
 Para cada artefacto, `assets/artifacts.json` lista los campeones que mejoran al llevarlo: su puesto medio con él frente
 a su puesto medio general, con al menos 1.000 partidas en OP.GG. Con un parche distinto al de esa copia, la app
 consulta OP.GG al marcar el artefacto (`src/artifacts.rs`).
+
+## Campeones de costo 7
+
+La lista de compos de OP.GG casi no los trae (solo a Smeech). `assets/late.json` guarda, por compo, el tablero más
+jugado que los incluye en su página de OP.GG, con al menos 20 partidas (`src/late.rs`). Es una copia del parche 19.2b.
 
 ## Rasgos activos
 

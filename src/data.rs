@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use crate::artifacts::{self, Artifact};
+use crate::boards;
+use crate::late::{self, Late};
 use crate::traits;
 
 /// Set que muestra la app. Todo lo que no sea de este set se descarta.
@@ -132,6 +134,8 @@ pub struct Comp {
     pub traits: Vec<traits::Active>,
     /// Código para pegar en el planificador de equipos del juego.
     pub team_code: String,
+    /// Versiones finales con campeones de costo 7.
+    pub late: Vec<Late>,
 }
 
 pub struct GameData {
@@ -145,6 +149,9 @@ pub struct GameData {
     /// Por id de objeto. `artifacts_patch` es el parche de estos datos.
     pub artifacts: BTreeMap<String, Artifact>,
     pub artifacts_patch: String,
+    /// Parche y condiciones de desbloqueo de los campeones de costo 7.
+    pub late_patch: String,
+    pub unlock: HashMap<String, Vec<String>>,
     pub recipes: HashMap<String, [String; 2]>,
     pub components: Vec<String>,
     pub augments: Vec<Augment>,
@@ -377,6 +384,13 @@ fn split_list(s: &str) -> impl Iterator<Item = &str> {
         .filter(|p| !p.is_empty())
 }
 
+impl Comp {
+    /// ¿La compo, o su versión final, usa un campeón de costo 7?
+    pub fn has_seven(&self, champions: &BTreeMap<String, Champion>) -> bool {
+        !self.late.is_empty() || self.units.iter().any(|u| champions.get(u).is_some_and(|c| c.cost == late::COST))
+    }
+}
+
 impl GameData {
     pub fn parse(src: &Sources) -> Result<Self, String> {
         let load = |lang: &str, file: &str| -> Result<BTreeMap<String, RawEntry>, String> {
@@ -451,6 +465,8 @@ impl GameData {
         let snapshot = artifacts::embedded()?;
         let artifacts = snapshot.artifacts.into_iter().filter(|(id, _)| items.contains_key(id)).collect();
 
+        let late = late::embedded()?;
+
         // Compos.
         let codes: HashMap<String, u32> = serde_json::from_str(include_str!("../assets/planner_codes.json"))
             .map_err(|e| format!("códigos del planificador: {e}"))?;
@@ -496,6 +512,7 @@ impl GameData {
                 style,
                 traits: Vec::new(),
                 team_code: team_code(&units, main_trait.as_deref(), &codes),
+                late: Vec::new(),
                 key: c[1].to_string(),
                 name,
                 main_trait,
@@ -508,6 +525,11 @@ impl GameData {
                 carries,
             };
             comp.traits = traits::active(&trait_table, &trait_keys, &champions, &items, &comp);
+            let slug = boards::slug(&comp);
+            let entries = late.boards.iter().filter(|e| e.comp == slug);
+            comp.late = entries
+                .filter_map(|e| e.apply(&comp.units, |units| team_code(units, comp.main_trait.as_deref(), &codes)))
+                .collect();
             comps.push(comp);
         }
         if comps.len() < 5 {
@@ -565,6 +587,8 @@ impl GameData {
             items,
             artifacts,
             artifacts_patch: snapshot.patch,
+            late_patch: late.patch,
+            unlock: late.unlock,
             recipes,
             components,
             augments,
