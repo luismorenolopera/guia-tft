@@ -5,5 +5,3 @@ Guía para elegir compo rápido en TFT (set 19).
 - **Otras distribuciones de Linux:** `guia-tft-linux-x86_64.AppImage`. Dale permiso con `chmod +x` y ábrelo.
 
 También puedes usarla sin instalar nada en https://luismorenolopera.github.io/guia-tft/
-
-Proyecto de fans, sin aval de Riot Games.
