@@ -95,5 +95,8 @@ fn the_name_never_overlaps_the_numbers() {
         let name = name.unwrap_or_else(|| w.get_by_label("Pentakill Mordekaiser").rect());
         let number = w.query_all_by_label("4.16").next().unwrap().rect();
         assert!(!name.intersects(number), "ancho {width}: {name:?} y {number:?}");
+        for node in w.query_all_by_label("Copiar") {
+            assert!(node.rect().right() <= width, "ancho {width}: {:?}", node.rect());
+        }
     }
 }

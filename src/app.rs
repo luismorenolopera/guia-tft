@@ -719,6 +719,11 @@ impl App {
                 ui.spacing_mut().interact_size.y = 30.0;
                 for (carry, states) in comp.carries.iter().zip(&m.items) {
                     let name = data.champions.get(&carry.unit).map_or(carry.unit.as_str(), |c| &c.name);
+                    // Un portador no se parte: si no cabe con sus objetos, pasa a la línea siguiente.
+                    let label = ui.painter().layout_no_wrap(name.to_string(), egui::FontId::proportional(14.0), MUTED);
+                    if ui.available_size_before_wrap().x < label.size().x + 34.0 * carry.items.len() as f32 + 8.0 {
+                        ui.end_row();
+                    }
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         ui.label(RichText::new(name).color(MUTED));
@@ -738,15 +743,10 @@ impl App {
                             icon(ui, images.get(version, &item.icon), &tip, IconLook { size: 30.0, border, dim });
                         }
                     });
-                    ui.add_space(if phone { 0.0 } else { 10.0 });
+                    ui.add_space(10.0);
                 }
             };
-            // En una columna angosta, un portador por línea.
-            if phone {
-                ui.vertical(carries);
-            } else {
-                ui.horizontal_wrapped(carries);
-            }
+            ui.horizontal_wrapped(carries);
             for l in &comp.late {
                 let seven = &data.champions[&l.unit];
                 let names = |list: &[String]| {
@@ -848,7 +848,8 @@ impl App {
             ui.label(RichText::new("Guía TFT").font(bold(19.0)));
             let narrow = ui.available_width() + 100.0 < NARROW;
             if !narrow {
-                theme::tag(ui, &format!("Set {} · {}", data::SET, self.data.patch), ACCENT);
+                theme::tag(ui, &format!("Set {} · {}", data::SET, self.data.patch), ACCENT)
+                    .on_hover_text(format!("Compos y aumentos: OP.GG ({})", self.data.updated));
             }
             ui.add(egui::Label::new(RichText::new(&self.status).small().color(MUTED)).truncate())
                 .on_hover_text(self.error.as_deref().unwrap_or(&self.status));
@@ -1020,20 +1021,6 @@ impl eframe::App for App {
 
         let bar = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 8));
         egui::Panel::top("barra").frame(bar).show_separator_line(false).show(ui, |ui| self.top_bar(ui));
-        let foot = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 4));
-        egui::Panel::bottom("fuentes").frame(foot).show_separator_line(false).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(RichText::new("Compos y aumentos:").small().color(MUTED));
-                ui.hyperlink_to(RichText::new("OP.GG").small(), "https://op.gg/tft/meta-trends/comps");
-                ui.label(
-                    RichText::new(format!("({}).", self.data.updated))
-                        .small()
-                        .color(MUTED),
-                );
-            });
-        });
-
         let side = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin { left: 14, right: 10, top: 2, bottom: 6 });
         let picker =
             egui::Panel::left("selector").frame(side).resizable(true).show_separator_line(false).default_size(400.0);
