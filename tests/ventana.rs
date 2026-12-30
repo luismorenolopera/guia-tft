@@ -86,3 +86,14 @@ fn a_phone_shows_one_view_at_a_time() {
         assert!(node.rect().right() <= 390.0, "{:?}", node.rect());
     }
 }
+
+#[test]
+fn the_name_never_overlaps_the_numbers() {
+    for width in [820.0, 1024.0, 1100.0, 1180.0] {
+        let w = open(Vec2::new(width, 800.0));
+        let name = w.query_all_by_label("Fast 9").next().map(|n| n.rect());
+        let name = name.unwrap_or_else(|| w.get_by_label("Pentakill Mordekaiser").rect());
+        let number = w.query_all_by_label("4.16").next().unwrap().rect();
+        assert!(!name.intersects(number), "ancho {width}: {name:?} y {number:?}");
+    }
+}

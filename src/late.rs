@@ -51,6 +51,8 @@ pub fn read(text: &str) -> Result<Snapshot, String> {
 
 /// Partidas mínimas del tablero para mostrarlo.
 const MIN_GAMES: u32 = 20;
+/// Campeones que pueden salir. Con más cambios ya es otra compo.
+const MAX_OUT: usize = 2;
 
 /// Por cada campeón de costo 7 que la compo no trae, el tablero más jugado que lo incluye.
 pub fn find(comp: &Comp, seen: &[Seen], champions: &BTreeMap<String, Champion>) -> Vec<Entry> {
@@ -63,7 +65,11 @@ pub fn find(comp: &Comp, seen: &[Seen], champions: &BTreeMap<String, Champion>) 
     let boards: Vec<(&Seen, Vec<String>)> = seen
         .iter()
         .filter(|b| b.plays >= MIN_GAMES)
-        .map(|b| (b, b.units.iter().filter_map(|(id, _)| name(id)).collect()))
+        .map(|b| (b, b.units.iter().filter_map(|(id, _)| name(id)).collect::<Vec<_>>()))
+        .filter(|(_, units)| {
+            let out = comp.units.iter().filter(|u| !units.contains(u)).count();
+            out <= MAX_OUT && comp.carries.first().is_none_or(|c| units.contains(&c.unit))
+        })
         .collect();
     let sevens = champions.values().filter(|c| c.cost == COST && !comp.units.contains(&c.key));
     let mut found = Vec::new();
@@ -140,6 +146,9 @@ mod tests {
             board(90, "DA_Rakan19", "Smeech"),
             board(40, "DA_Sona19_KDA", ""),
             board(5, "DA_BaronNashor19", ""),
+            // Sin Jhin, o con casi todo cambiado, no es esta compo.
+            board(500, "DA_Rakan19", "Jhin"),
+            Seen { level: 9, plays: 900, units: vec![(id("Jhin"), (1, 1)), ("DA_Rakan19".into(), (2, 1))] },
         ];
         let found = find(comp, &seen, &d.champions);
         let short: Vec<_> = found.iter().map(|e| (e.unit.as_str(), e.games, e.out.len(), e.also.len())).collect();

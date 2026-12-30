@@ -625,7 +625,9 @@ impl App {
             .inner_margin(egui::Margin { left: 18, right: 14, top: 12, bottom: 12 });
         let shown = frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let narrow = ui.available_width() < 560.0;
+            // Por debajo de esto, el nombre y las cifras no caben en la misma línea.
+            let narrow = ui.available_width() < 700.0;
+            let phone = ui.available_width() < 560.0;
             let mut buttons = |ui: &mut egui::Ui| {
                 copy_button(ui, "Copiar", &comp.team_code, copied);
                 let is_open = *open == Some(m.comp);
@@ -637,7 +639,7 @@ impl App {
                 for (name, value) in
                     [("victorias", &comp.win), ("top 4", &comp.top4), ("puesto", &format!("{:.2}", comp.avg_place))]
                 {
-                    if narrow && name == "victorias" {
+                    if phone && name == "victorias" {
                         continue;
                     }
                     ui.label(RichText::new(name).small().color(MUTED))
@@ -736,11 +738,11 @@ impl App {
                             icon(ui, images.get(version, &item.icon), &tip, IconLook { size: 30.0, border, dim });
                         }
                     });
-                    ui.add_space(if narrow { 0.0 } else { 10.0 });
+                    ui.add_space(if phone { 0.0 } else { 10.0 });
                 }
             };
             // En una columna angosta, un portador por línea.
-            if narrow {
+            if phone {
                 ui.vertical(carries);
             } else {
                 ui.horizontal_wrapped(carries);
