@@ -36,8 +36,11 @@ pub fn install(ctx: &egui::Context) {
     ] {
         fonts.font_data.insert(name.into(), egui::FontData::from_static(bytes).into());
     }
-    let fallback = fonts.families[&FontFamily::Proportional].clone();
-    fonts.families.get_mut(&FontFamily::Proportional).unwrap().insert(0, "inter".into());
+    // La web no lleva las fuentes de egui: Inter cubre todo lo que se muestra.
+    let normal = fonts.families.entry(FontFamily::Proportional).or_default();
+    let fallback = normal.clone();
+    normal.insert(0, "inter".into());
+    fonts.families.entry(FontFamily::Monospace).or_default().push("inter".into());
     let mut heavy = vec!["inter-bold".to_string()];
     heavy.extend(fallback);
     fonts.families.insert(FontFamily::Name("bold".into()), heavy);
@@ -141,6 +144,8 @@ pub fn icon(ui: &mut egui::Ui, texture: Option<egui::TextureId>, name: &str, loo
         let border = Stroke::new(look.border.width + hover * 0.5, mix(look.border.color, Color32::WHITE, hover * 0.7));
         ui.painter().rect_stroke(rect, radius, border, StrokeKind::Inside);
     }
+    let title = name.lines().next().unwrap_or_default();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(name)
 }
 
@@ -167,6 +172,7 @@ pub fn pill(ui: &mut egui::Ui, text: &str, on: bool, color: Color32) -> egui::Re
         ui.painter().rect(rect, CornerRadius::same(255), fill, Stroke::new(1.0, border), StrokeKind::Inside);
         ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
     }
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -179,7 +185,6 @@ pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
     response
 }
 
-/// Cuadro con la letra del nivel (S, A, B…).
 /// Rasgo activo: ícono, cantidad y nombre, con el color de su nivel.
 pub fn trait_chip(
     ui: &mut egui::Ui,
@@ -231,6 +236,7 @@ pub fn rank_color(rank: Rank) -> Color32 {
     }
 }
 
+/// Cuadro con la letra del nivel (S, A, B…).
 pub fn tier_badge(ui: &mut egui::Ui, tier: &str, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(7), tier_color(tier));

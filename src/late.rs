@@ -2,32 +2,35 @@
 //!
 //! La lista de compos de OP.GG casi no los trae, así que salen de los tableros más jugados en la página de cada compo.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use crate::boards::{Seen, slug};
+use crate::data::{Champion, Comp};
 
 /// Costo de los campeones que se desbloquean durante la partida.
 pub const COST: u32 = 7;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Snapshot {
     pub patch: String,
     /// Condiciones para desbloquear a cada campeón.
-    pub unlock: HashMap<String, Vec<String>>,
+    pub unlock: BTreeMap<String, Vec<String>>,
     pub boards: Vec<Entry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Entry {
     /// Página de la compo en OP.GG.
     pub comp: String,
     pub unit: String,
-    level: u32,
-    games: u32,
+    pub level: u32,
+    pub games: u32,
     /// Campeones de la compo que salen.
-    out: Vec<String>,
+    pub out: Vec<String>,
     /// Otros que entran.
-    also: Vec<String>,
+    pub also: Vec<String>,
 }
 
 /// Versión final de una compo con un campeón de costo 7.
@@ -42,8 +45,44 @@ pub struct Late {
     pub team_code: String,
 }
 
-pub fn embedded() -> Result<Snapshot, String> {
-    serde_json::from_str(include_str!("../assets/late.json")).map_err(|e| format!("costo 7: {e}"))
+pub fn read(text: &str) -> Result<Snapshot, String> {
+    serde_json::from_str(text).map_err(|e| format!("costo 7: {e}"))
+}
+
+/// Partidas mínimas del tablero para mostrarlo.
+const MIN_GAMES: u32 = 20;
+
+/// Por cada campeón de costo 7 que la compo no trae, el tablero más jugado que lo incluye.
+pub fn find(comp: &Comp, seen: &[Seen], champions: &BTreeMap<String, Champion>) -> Vec<Entry> {
+    // Sona cambia de id según su rasgo ("DA_Sona19_KDA"). Lo que no es un campeón, como una invocación, se ignora.
+    let name = |id: &str| {
+        let is =
+            |own: &String| id.strip_prefix(own.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('_'));
+        champions.values().find(|c| c.ids.iter().any(is)).map(|c| c.key.clone())
+    };
+    let boards: Vec<(&Seen, Vec<String>)> = seen
+        .iter()
+        .filter(|b| b.plays >= MIN_GAMES)
+        .map(|b| (b, b.units.iter().filter_map(|(id, _)| name(id)).collect()))
+        .collect();
+    let sevens = champions.values().filter(|c| c.cost == COST && !comp.units.contains(&c.key));
+    let mut found = Vec::new();
+    for c in sevens {
+        let with = boards.iter().filter(|(_, units)| units.contains(&c.key));
+        let Some((board, units)) = with.max_by_key(|(b, _)| b.plays) else { continue };
+        let mut also: Vec<String> = units.iter().filter(|u| **u != c.key && !comp.units.contains(u)).cloned().collect();
+        also.sort();
+        also.dedup();
+        found.push(Entry {
+            comp: slug(comp),
+            unit: c.key.clone(),
+            level: board.level,
+            games: board.plays,
+            out: comp.units.iter().filter(|u| !units.contains(u)).cloned().collect(),
+            also,
+        });
+    }
+    found
 }
 
 impl Entry {
@@ -71,12 +110,40 @@ mod tests {
     #[test]
     fn every_name_is_known() {
         let d = GameData::parse(&Sources::embedded()).unwrap();
-        let s = embedded().unwrap();
+        let s = read(&Sources::embedded().extras.late).unwrap();
         for e in &s.boards {
             assert_eq!(d.champions[&e.unit].cost, COST);
             assert!(s.unlock.contains_key(&e.unit));
             assert!(e.out.iter().chain(&e.also).all(|u| d.champions.contains_key(u)), "{} {}", e.comp, e.unit);
         }
+    }
+
+    #[test]
+    fn finds_the_most_played_board_with_a_seven() {
+        let d = GameData::parse(&Sources::embedded()).unwrap();
+        let comp = d.comps.iter().find(|c| c.key == "Classical Jhin").unwrap();
+        let id = |u: &str| d.champions[u].ids[0].clone();
+        let board = |plays: u32, extra: &str, out: &str| Seen {
+            level: 9,
+            plays,
+            units: comp
+                .units
+                .iter()
+                .filter(|u| *u != out)
+                .map(|u| id(u))
+                .chain([extra.into()])
+                .map(|u| (u, (1, 1)))
+                .collect(),
+        };
+        let seen = [
+            board(30, "DA_Rakan19", ""),
+            board(90, "DA_Rakan19", "Smeech"),
+            board(40, "DA_Sona19_KDA", ""),
+            board(5, "DA_BaronNashor19", ""),
+        ];
+        let found = find(comp, &seen, &d.champions);
+        let short: Vec<_> = found.iter().map(|e| (e.unit.as_str(), e.games, e.out.len(), e.also.len())).collect();
+        assert_eq!(short, [("Rakan", 90, 1, 0), ("Sona", 40, 0, 0)]);
     }
 
     #[test]

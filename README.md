@@ -1,7 +1,10 @@
 # Guía TFT
 
-App de escritorio en Rust para elegir compo rápido en TFT (set 19). Marcas tus componentes, objetos,
-campeones y aumentos, y las compos se reordenan al instante.
+Guía en Rust para elegir compo rápido en TFT (set 19). Marcas tus componentes, objetos, campeones y aumentos, y las
+compos se reordenan al instante.
+
+- **En el navegador:** https://luismorenolopera.github.io/guia-tft/
+- **App para Windows y Linux:** [descargas](https://github.com/luismorenolopera/guia-tft/releases/latest)
 
 ## Uso
 
@@ -58,6 +61,12 @@ Se cuentan con los campeones de la compo y los emblemas que da OP.GG (`src/trait
 los niveles están en `assets/traits.json` y son fijos por set. K/DA no cuenta campeones sino estrellas, y se estiman
 según el estilo de la compo.
 
+## Página web
+
+Es la misma app compilada a WebAssembly. La página baja sus propios archivos una sola vez (el programa, `datos.json` e
+`iconos.bin`) y después no usa la red: no llama a OP.GG, a Riot ni a ninguna API. `src/bin/datos.rs` prepara esos dos
+archivos, y GitHub Actions los renueva cada día. Si ese día no puede leer los datos, queda publicada la página anterior.
+
 ## Datos
 
 - Campeones, objetos, aumentos e íconos: Riot Data Dragon.
@@ -66,13 +75,23 @@ según el estilo de la compo.
 - Códigos del planificador de equipos: `assets/planner_codes.json`. Son fijos por set.
 - Tipografía: Inter (licencia OFL, en `assets/fonts`).
 
-Se actualizan al abrir la app y con el botón Actualizar. Sin conexión usa la última copia guardada en
+En el escritorio se actualizan al abrir la app y con el botón Actualizar. Sin conexión usa la última copia guardada en
 `%LOCALAPPDATA%\guia-tft`, o la que viene dentro del ejecutable. Para cambiar de set, edita `SET` en `src/data.rs` y
 reemplaza los archivos de `assets`.
 
 ## Compilar
 
-    cargo run --release
-    cargo test
+    cargo run --release                             # escritorio
+    cargo test                                      # pruebas unitarias y de integración
+    web/compilar.sh                                 # página, en ./sitio (wasm-bindgen-cli y binaryen)
+    cargo run --release --bin datos -- sitio        # datos e íconos de la página
+    node web/pruebas/pagina.mjs                     # prueba en un navegador (npm install --prefix web/pruebas)
 
-Proyecto de fans. No está avalado por Riot Games.
+`.github/workflows/guia.yml` hace todo esto en cada cambio. Para publicar una versión, sube el número en `Cargo.toml` y
+crea la etiqueta: `git tag v0.7.0 && git push origin v0.7.0`.
+
+## Aviso
+
+Guía TFT no está avalada por Riot Games y no refleja las opiniones de Riot Games ni de nadie involucrado oficialmente en
+producir o administrar sus propiedades. Riot Games y todas las propiedades asociadas son marcas comerciales o marcas
+registradas de Riot Games, Inc. Las estadísticas son de OP.GG.

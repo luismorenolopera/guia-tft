@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Guía TFT
+Comment=Elige compo rápido en TFT
+Exec=guia-tft
+Icon=guia-tft
+Terminal=false
+Categories=Game;
+StartupWMClass=guia-tft

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía TFT: elige compo rápido (set 19)</title>
+<meta name="description" content="Marca tus componentes, campeones, aumentos y artefactos de TFT y mira al instante qué compo jugar.">
+<meta name="theme-color" content="#131625">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="preload" href="guia_tft_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0f1a; color: #e2e6f4; font: 16px/1.5 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
+  #inicio { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; gap: 8px; }
+  #inicio h1 { margin: 0; font-size: 28px; }
+  #inicio p { margin: 0; color: #8f97b6; }
+  a { color: #9d91ff; }
+</style>
+</head>
+<body>
+<canvas id="app"></canvas>
+<main id="inicio">
+  <h1>Guía TFT</h1>
+  <p id="estado">Cargando compos…</p>
+  <p><a href="https://github.com/luismorenolopera/guia-tft/releases/latest">Descargar la app para Windows o Linux</a></p>
+</main>
+<noscript><p>Esta página necesita JavaScript.</p></noscript>
+<script type="module">
+  import init, { start } from "./guia_tft.js";
+  // Tres archivos propios, en paralelo. Después de esto no hay más llamadas a la red.
+  const file = async (name) => {
+    const r = await fetch(name);
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r;
+  };
+  try {
+    const [data, icons] = await Promise.all([
+      file("datos.json").then((r) => r.text()),
+      file("iconos.bin").then((r) => r.arrayBuffer()),
+      init({ module_or_path: "guia_tft_bg.wasm" }),
+    ]);
+    await start(document.getElementById("app"), data, new Uint8Array(icons));
+    document.getElementById("inicio").remove();
+    document.documentElement.dataset.listo = "si";
+  } catch (e) {
+    console.error(e);
+    document.getElementById("estado").textContent =
+      "No pude abrir la guía en este navegador. Prueba a actualizarlo, o usa la app de escritorio.";
+  }
+</script>
+</body>
+</html>

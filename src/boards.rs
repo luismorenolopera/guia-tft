@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::data::{Comp, cache_dir, get_text, normalize};
@@ -21,17 +21,17 @@ pub struct Board {
     pub estimated: Vec<String>,
 }
 
-#[derive(Deserialize)]
-struct Snapshot {
-    patch: String,
-    boards: HashMap<String, Board>,
+#[derive(Serialize, Deserialize)]
+pub struct Snapshot {
+    pub patch: String,
+    pub boards: BTreeMap<String, Board>,
 }
 
 /// Un tablero observado y cuántas veces se jugó.
-struct Seen {
-    level: u32,
-    plays: u32,
-    units: Vec<(String, Cell)>,
+pub struct Seen {
+    pub level: u32,
+    pub plays: u32,
+    pub units: Vec<(String, Cell)>,
 }
 
 pub enum State {
@@ -40,10 +40,13 @@ pub enum State {
     Failed,
 }
 
-/// Tableros incluidos en el ejecutable, si son del mismo parche.
-pub fn embedded(patch: &str) -> HashMap<String, State> {
-    let snapshot: Snapshot =
-        serde_json::from_str(include_str!("../assets/boards.json")).expect("tableros incluidos válidos");
+pub fn read(text: &str) -> Result<Snapshot, String> {
+    serde_json::from_str(text).map_err(|e| format!("tableros: {e}"))
+}
+
+/// Tableros que vienen con los datos, si son del mismo parche.
+pub fn included(text: &str, patch: &str) -> HashMap<String, State> {
+    let Ok(snapshot) = read(text) else { return HashMap::new() };
     if snapshot.patch != patch {
         return HashMap::new();
     }
@@ -98,6 +101,13 @@ fn value_after(text: &str, key: &str) -> Option<Value> {
 }
 
 fn parse_page(html: &str) -> Result<Board, String> {
+    let (order, seen) = read_page(html)?;
+    let board = place(&order, &seen);
+    if board.cells.is_empty() { Err("OP.GG no tiene tableros de esta compo".into()) } else { Ok(board) }
+}
+
+/// Campeones de la compo, del más al menos importante, y los tableros que publica la página.
+pub fn read_page(html: &str) -> Result<(Vec<String>, Vec<Seen>), String> {
     // Los datos vienen dentro de cadenas de JavaScript, con las comillas escapadas.
     let text = html.replace("\\\"", "\"").replace("\\\\", "\\");
     let missing = |what: &str| format!("OP.GG cambió el formato de la página: falta {what}");
@@ -128,12 +138,11 @@ fn parse_page(html: &str) -> Result<Board, String> {
                 .collect(),
         })
         .collect();
-    let board = place(&order, &seen);
-    if board.cells.is_empty() { Err("OP.GG no tiene tableros de esta compo".into()) } else { Ok(board) }
+    Ok((order, seen))
 }
 
 /// Casilla más usada de cada campeón, sin repetir casillas.
-fn place(order: &[String], seen: &[Seen]) -> Board {
+pub fn place(order: &[String], seen: &[Seen]) -> Board {
     let Some(carry) = order.first() else { return Board::default() };
     let mut votes: HashMap<&str, BTreeMap<Cell, f64>> = HashMap::new();
     for b in seen {
@@ -235,13 +244,14 @@ mod tests {
     #[test]
     fn every_comp_has_an_embedded_board() {
         let d = GameData::parse(&Sources::embedded()).unwrap();
-        let boards = embedded(&d.patch);
+        let text = Sources::embedded().extras.boards;
+        let boards = included(&text, &d.patch);
         for c in &d.comps {
             let Some(State::Ready(b)) = boards.get(&slug(c)) else { panic!("{} -> {}", c.key, slug(c)) };
             let placed =
                 c.units.iter().filter(|u| d.champions[*u].ids.iter().any(|id| b.cells.contains_key(id))).count();
             assert!(placed == c.units.len(), "{}: {placed} de {}", c.key, c.units.len());
         }
-        assert!(embedded("20.1").is_empty());
+        assert!(included(&text, "20.1").is_empty());
     }
 }

@@ -1,2 +1,5 @@
-target
-target-win
+/target
+/target-win
+/sitio
+/node_modules
+/web/pruebas/node_modules

@@ -1,0 +1,171 @@
+name: Guía TFT
+
+# Con cada cambio en main: pruebas, instaladores y página.
+# Con una etiqueta v*: además publica los instaladores en Releases.
+# Cada día: vuelve a leer las compos y publica la página.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guia-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  pruebas:
+    name: Pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Formato
+        run: cargo fmt --check
+      - name: Análisis
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Pruebas unitarias
+        run: cargo test --locked --lib
+      - name: Pruebas de integración
+        run: cargo test --locked --test '*'
+
+  windows:
+    name: Windows
+    needs: pruebas
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    env:
+      # Sin depender del instalador de Visual C++.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --bin guia-tft
+      - name: El ejecutable arranca
+        run: |
+          $p = Start-Process target\release\guia-tft.exe -ArgumentList --version -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          mkdir salida
+          copy target\release\guia-tft.exe salida\guia-tft-windows.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: salida/
+
+  linux:
+    name: Linux (.deb y AppImage)
+    needs: pruebas
+    if: github.event_name != 'schedule'
+    # La versión más vieja disponible, para que sirva en Debian 12 y posteriores.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb@3.8.0
+      - run: cargo build --release --locked --bin guia-tft
+      - name: Paquete .deb
+        run: |
+          mkdir salida
+          cargo deb --no-build --output salida/guia-tft-debian-amd64.deb
+      - name: AppImage
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          chmod +x "$HOME/.local/bin/appimagetool"
+          PATH="$HOME/.local/bin:$PATH" paquete/appimage.sh target/release/guia-tft salida/guia-tft-linux-x86_64.AppImage
+      - name: El .deb se instala y abre en Debian 12
+        run: |
+          docker run --rm -v "$PWD:/w:ro" debian:12 bash -c '
+            apt-get update -qq && apt-get install -y -qq xvfb xauth libgl1-mesa-dri /w/salida/guia-tft-debian-amd64.deb >/dev/null &&
+            /w/paquete/arranca.sh guia-tft'
+      - name: El AppImage abre
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 >/dev/null
+          paquete/arranca.sh salida/guia-tft-linux-x86_64.AppImage --appimage-extract-and-run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: salida/
+
+  descargas:
+    name: Publicar descargas
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: salida
+          merge-multiple: true
+      - name: Crear la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd salida && sha256sum * > SHA256SUMS.txt && cd ..
+          gh release create "$GITHUB_REF_NAME" salida/* --title "Guía TFT $GITHUB_REF_NAME" --notes-file paquete/notas.md
+
+  web:
+    name: Página
+    needs: pruebas
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: npm install -g binaryen@125
+      - name: Compilar
+        run: web/compilar.sh
+      - name: Datos e íconos
+        env:
+          DIARIA: ${{ github.event_name == 'schedule' }}
+        run: |
+          cargo build --release --locked --bin datos
+          if target/release/datos sitio; then exit 0; fi
+          # La actualización diaria no publica nada si no pudo leer los datos: queda la página de ayer.
+          if [ "$DIARIA" = true ]; then exit 1; fi
+          echo "::warning::No se pudieron leer datos nuevos; se usa la copia del repositorio"
+          target/release/datos sitio --incluidos
+      - name: Prueba en un navegador
+        run: |
+          npm install --prefix web/pruebas
+          (cd web/pruebas && npx playwright install --with-deps chromium)
+          node web/pruebas/pagina.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sitio
+
+  publicar-web:
+    name: Publicar página
+    needs: web
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

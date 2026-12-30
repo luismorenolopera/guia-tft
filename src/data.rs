@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::artifacts::{self, Artifact};
 use crate::boards;
@@ -13,18 +13,21 @@ use crate::traits;
 /// Set que muestra la app. Todo lo que no sea de este set se descarta.
 pub const SET: u32 = 19;
 
+#[cfg(not(target_arch = "wasm32"))]
 const FILES: [&str; 4] = ["tft-champion", "tft-trait", "tft-item", "tft-augments"];
+#[cfg(not(target_arch = "wasm32"))]
 const LANGS: [&str; 2] = ["en_US", "es_MX"];
 const DDRAGON: &str = "https://ddragon.leagueoflegends.com";
+#[cfg(not(target_arch = "wasm32"))]
 const OPGG: &str = "https://op.gg/tft/meta-trends";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct RawImage {
     full: String,
     icon: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct RawEntry {
     id: String,
     name: String,
@@ -35,7 +38,7 @@ struct RawEntry {
     description: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct RawFile {
     data: BTreeMap<String, RawEntry>,
 }
@@ -151,7 +154,7 @@ pub struct GameData {
     pub artifacts_patch: String,
     /// Parche y condiciones de desbloqueo de los campeones de costo 7.
     pub late_patch: String,
-    pub unlock: HashMap<String, Vec<String>>,
+    pub unlock: BTreeMap<String, Vec<String>>,
     pub recipes: HashMap<String, [String; 2]>,
     pub components: Vec<String>,
     pub augments: Vec<Augment>,
@@ -159,15 +162,53 @@ pub struct GameData {
 }
 
 /// Texto de los archivos de origen, antes de interpretarlos.
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Sources {
     pub version: String,
     /// Clave: "en_US/tft-champion", etc.
     pub ddragon: HashMap<String, String>,
     pub comps: String,
     pub augments: String,
+    pub extras: Extras,
 }
 
+/// Datos que se sacan de las páginas de OP.GG con `src/bin/datos.rs`, en JSON.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Extras {
+    pub artifacts: String,
+    pub boards: String,
+    pub late: String,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Extras {
+    pub fn embedded() -> Self {
+        Self {
+            artifacts: include_str!("../assets/artifacts.json").into(),
+            boards: include_str!("../assets/boards.json").into(),
+            late: include_str!("../assets/late.json").into(),
+        }
+    }
+}
+
+impl Sources {
+    /// Copia de los datos del juego solo con lo que usa la app, para que la web pese menos.
+    pub fn trimmed(&self) -> Result<Self, String> {
+        let old_tag = (SET - 1).to_string();
+        let mut out = self.clone();
+        for (key, text) in &mut out.ddragon {
+            let mut file: RawFile = serde_json::from_str(text).map_err(|e| format!("{key}: {e}"))?;
+            file.data.retain(|_, e| !e.id.contains(&old_tag));
+            if key.ends_with("tft-champion") || key.ends_with("tft-trait") {
+                file.data.retain(|_, e| e.id.contains(&SET.to_string()));
+            }
+            *text = serde_json::to_string(&file).map_err(|e| format!("{key}: {e}"))?;
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 macro_rules! embedded {
     ($($lang:literal / $file:literal),* $(,)?) => {
         HashMap::from([$((
@@ -177,6 +218,8 @@ macro_rules! embedded {
     };
 }
 
+/// La web recibe los datos ya preparados: ni los incluye ni los descarga.
+#[cfg(not(target_arch = "wasm32"))]
 impl Sources {
     /// Copia incluida en el ejecutable, para que abra al instante y sin conexión.
     pub fn embedded() -> Self {
@@ -194,6 +237,7 @@ impl Sources {
             ),
             comps: include_str!("../assets/opgg/comps.md").into(),
             augments: include_str!("../assets/opgg/augments.md").into(),
+            extras: Extras::embedded(),
         }
     }
 
@@ -207,7 +251,13 @@ impl Sources {
                 ddragon.insert(format!("{lang}/{file}"), read(&format!("{version}/{lang}/{file}.json"))?);
             }
         }
-        Some(Self { version, ddragon, comps: read("comps.md")?, augments: read("augments.md")? })
+        Some(Self {
+            version,
+            ddragon,
+            comps: read("comps.md")?,
+            augments: read("augments.md")?,
+            extras: Extras::embedded(),
+        })
     }
 
     fn write_cache(&self) -> std::io::Result<()> {
@@ -249,10 +299,12 @@ impl Sources {
             ddragon,
             comps: get_text(&format!("{OPGG}/comps.md"))?,
             augments: get_text(&format!("{OPGG}/augments.md"))?,
+            extras: current.extras.clone(),
         })
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn cache_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|d| d.join("guia-tft"))
 }
@@ -261,6 +313,7 @@ pub fn icon_url(version: &str, icon: &str) -> String {
     format!("{DDRAGON}/cdn/{version}/img/{icon}")
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
@@ -269,15 +322,33 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn get_text(url: &str) -> Result<String, String> {
     agent().get(url).call().and_then(|mut r| r.body_mut().read_to_string()).map_err(|e| format!("{url}: {e}"))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     agent().get(url).call().and_then(|mut r| r.body_mut().read_to_vec()).map_err(|e| format!("{url}: {e}"))
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn cache_dir() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn get_text(_: &str) -> Result<String, String> {
+    Err("la web no usa la red".into())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn get_bytes(_: &str) -> Result<Vec<u8>, String> {
+    Err("la web no usa la red".into())
+}
+
 /// Datos con los que arranca la app: la caché si sirve; si no, la copia incluida.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_initial() -> (Sources, GameData) {
     if let Some(src) = Sources::read_cache()
         && let Ok(data) = GameData::parse(&src)
@@ -289,7 +360,13 @@ pub fn load_initial() -> (Sources, GameData) {
     (src, data)
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn refresh(_: &Sources) -> Result<(Sources, GameData), String> {
+    Err("la web no usa la red".into())
+}
+
 /// Descarga, valida y guarda. Si algo falla, se conservan los datos anteriores.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn refresh(current: &Sources) -> Result<(Sources, GameData), String> {
     let src = Sources::download(current)?;
     let data = GameData::parse(&src)?;
@@ -464,10 +541,10 @@ impl GameData {
         .filter(|c| items.contains_key(c))
         .collect();
 
-        let snapshot = artifacts::embedded()?;
+        let snapshot = artifacts::read(&src.extras.artifacts)?;
         let artifacts = snapshot.artifacts.into_iter().filter(|(id, _)| items.contains_key(id)).collect();
 
-        let late = late::embedded()?;
+        let late = late::read(&src.extras.late)?;
 
         // Compos.
         let codes: HashMap<String, u32> = serde_json::from_str(include_str!("../assets/planner_codes.json"))

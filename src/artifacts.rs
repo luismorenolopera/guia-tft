@@ -48,21 +48,21 @@ impl Holder {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Artifact {
     pub effect: String,
     /// De mayor a menor mejora.
     pub holders: Vec<Holder>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Snapshot {
     pub patch: String,
     pub artifacts: BTreeMap<String, Artifact>,
 }
 
-pub fn embedded() -> Result<Snapshot, String> {
-    serde_json::from_str(include_str!("../assets/artifacts.json")).map_err(|e| format!("artefactos: {e}"))
+pub fn read(text: &str) -> Result<Snapshot, String> {
+    serde_json::from_str(text).map_err(|e| format!("artefactos: {e}"))
 }
 
 /// Mejor portador del artefacto en una compo y los puntos que le da.
@@ -102,7 +102,7 @@ pub fn load(patch: &str, id: &str) -> Result<Vec<Holder>, String> {
 }
 
 /// Las filas con número de puesto tienen al menos 1.000 partidas; las demás se descartan.
-fn parse(averages: &str, page: &str) -> Result<Vec<Holder>, String> {
+pub fn parse(averages: &str, page: &str) -> Result<Vec<Holder>, String> {
     let ranked = |md| table_rows(md).filter(|c| c.len() >= 6 && c[0].parse::<u32>().is_ok());
     let averages: HashMap<&str, f32> = ranked(averages).filter_map(|c| Some((c[1], c[3].parse().ok()?))).collect();
     let (_, table) =
