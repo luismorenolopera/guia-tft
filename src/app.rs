@@ -1027,7 +1027,7 @@ impl eframe::App for App {
                 ui.label(RichText::new("Compos y aumentos:").small().color(MUTED));
                 ui.hyperlink_to(RichText::new("OP.GG").small(), "https://op.gg/tft/meta-trends/comps");
                 ui.label(
-                    RichText::new(format!("({}). Proyecto de fans, sin aval de Riot Games.", self.data.updated))
+                    RichText::new(format!("({}).", self.data.updated))
                         .small()
                         .color(MUTED),
                 );
