@@ -59,11 +59,9 @@ pub fn install(ctx: &egui::Context) {
         v.selection.bg_fill = ACCENT.gamma_multiply(0.55);
         v.selection.stroke = Stroke::new(1.0, ACCENT);
         v.hyperlink_color = ACCENT;
-        for (w, fill) in [
-            (&mut v.widgets.inactive, CARD),
-            (&mut v.widgets.hovered, CARD_HOVER),
-            (&mut v.widgets.active, LINE),
-        ] {
+        for (w, fill) in
+            [(&mut v.widgets.inactive, CARD), (&mut v.widgets.hovered, CARD_HOVER), (&mut v.widgets.active, LINE)]
+        {
             w.bg_fill = fill;
             w.weak_bg_fill = fill;
             w.bg_stroke = Stroke::new(1.0, LINE);
@@ -123,12 +121,21 @@ pub fn icon(ui: &mut egui::Ui, texture: Option<egui::TextureId>, name: &str, loo
         match texture {
             Some(id) => {
                 let light = if look.dim { 88.0 + 100.0 * hover } else { 255.0 };
-                egui::Image::new((id, rect.size())).corner_radius(radius).tint(Color32::from_gray(light as u8)).paint_at(ui, rect);
+                egui::Image::new((id, rect.size()))
+                    .corner_radius(radius)
+                    .tint(Color32::from_gray(light as u8))
+                    .paint_at(ui, rect);
             }
             None => {
                 painter.rect_filled(rect, radius, CARD_HOVER);
                 let short: String = name.chars().take(3).collect();
-                painter.text(rect.center(), egui::Align2::CENTER_CENTER, short, bold(look.size * 0.3), if look.dim { MUTED } else { TEXT });
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    short,
+                    bold(look.size * 0.3),
+                    if look.dim { MUTED } else { TEXT },
+                );
             }
         }
         let border = Stroke::new(look.border.width + hover * 0.5, mix(look.border.color, Color32::WHITE, hover * 0.7));
@@ -174,16 +181,32 @@ pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
 
 /// Cuadro con la letra del nivel (S, A, B…).
 /// Rasgo activo: ícono, cantidad y nombre, con el color de su nivel.
-pub fn trait_chip(ui: &mut egui::Ui, texture: Option<egui::TextureId>, count: Option<&str>, name: &str, color: Color32) -> egui::Response {
+pub fn trait_chip(
+    ui: &mut egui::Ui,
+    texture: Option<egui::TextureId>,
+    count: Option<&str>,
+    name: &str,
+    color: Color32,
+) -> egui::Response {
     const ICON: f32 = 16.0;
     let count = count.map(|c| ui.painter().layout_no_wrap(c.to_string(), bold(12.0), color));
     let name = ui.painter().layout_no_wrap(name.to_string(), FontId::proportional(12.0), TEXT);
     let count_width = count.as_ref().map_or(0.0, |c| c.size().x + 4.0);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(ICON + 4.0 + count_width + name.size().x + 14.0, 24.0), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ICON + 4.0 + count_width + name.size().x + 14.0, 24.0), Sense::hover());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect(rect, CornerRadius::same(7), color.gamma_multiply(0.12), Stroke::new(1.0, color.gamma_multiply(0.45)), StrokeKind::Inside);
-        let slot = egui::Rect::from_center_size(egui::pos2(rect.left() + 6.0 + ICON / 2.0, rect.center().y), Vec2::splat(ICON));
+        painter.rect(
+            rect,
+            CornerRadius::same(7),
+            color.gamma_multiply(0.12),
+            Stroke::new(1.0, color.gamma_multiply(0.45)),
+            StrokeKind::Inside,
+        );
+        let slot = egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 6.0 + ICON / 2.0, rect.center().y),
+            Vec2::splat(ICON),
+        );
         match texture {
             Some(texture) => egui::Image::new((texture, slot.size())).tint(color).paint_at(ui, slot),
             None => _ = painter.circle_filled(slot.center(), 4.0, color.gamma_multiply(0.6)),
@@ -216,7 +239,9 @@ pub fn tier_badge(ui: &mut egui::Ui, tier: &str, size: f32) {
 
 /// Hexágono con punta arriba, inscrito en un círculo de radio `r`.
 fn hexagon(center: egui::Pos2, r: f32) -> Vec<egui::Pos2> {
-    (0..6).map(|i| center + r * Vec2::angled(std::f32::consts::PI / 3.0 * i as f32 - std::f32::consts::FRAC_PI_2)).collect()
+    (0..6)
+        .map(|i| center + r * Vec2::angled(std::f32::consts::PI / 3.0 * i as f32 - std::f32::consts::FRAC_PI_2))
+        .collect()
 }
 
 /// Lo que se dibuja en una casilla ocupada del tablero.
@@ -228,12 +253,23 @@ pub struct HexUnit<'a> {
 }
 
 /// Casilla hexagonal del tablero. Devuelve la respuesta para poder mostrar una ayuda.
-pub fn hex(ui: &mut egui::Ui, id: egui::Id, center: egui::Pos2, r: f32, alpha: f32, unit: Option<HexUnit>) -> egui::Response {
+pub fn hex(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    center: egui::Pos2,
+    r: f32,
+    alpha: f32,
+    unit: Option<HexUnit>,
+) -> egui::Response {
     let area = egui::Rect::from_center_size(center, Vec2::new(r * 1.7, r * 1.9));
     let response = ui.interact(area, id, Sense::hover());
     let painter = ui.painter();
     let Some(unit) = unit else {
-        painter.add(egui::Shape::convex_polygon(hexagon(center, r), BG.gamma_multiply(alpha), Stroke::new(1.0, LINE.gamma_multiply(alpha))));
+        painter.add(egui::Shape::convex_polygon(
+            hexagon(center, r),
+            BG.gamma_multiply(alpha),
+            Stroke::new(1.0, LINE.gamma_multiply(alpha)),
+        ));
         return response;
     };
     let hover = ui.ctx().animate_bool_with_time(id, response.hovered(), FAST);
@@ -261,9 +297,13 @@ pub fn hex(ui: &mut egui::Ui, id: egui::Id, center: egui::Pos2, r: f32, alpha: f
     let size = r * 0.52;
     let left = center.x - size * unit.items.len() as f32 / 2.0;
     for (i, texture) in unit.items.into_iter().enumerate() {
-        let slot = egui::Rect::from_min_size(egui::pos2(left + size * i as f32, center.y + r * 0.42), Vec2::splat(size));
+        let slot =
+            egui::Rect::from_min_size(egui::pos2(left + size * i as f32, center.y + r * 0.42), Vec2::splat(size));
         if let Some(texture) = texture {
-            egui::Image::new((texture, slot.size())).corner_radius(2).tint(Color32::WHITE.gamma_multiply(alpha)).paint_at(ui, slot);
+            egui::Image::new((texture, slot.size()))
+                .corner_radius(2)
+                .tint(Color32::WHITE.gamma_multiply(alpha))
+                .paint_at(ui, slot);
         }
         ui.painter().rect_stroke(slot, 2, Stroke::new(1.0, BG.gamma_multiply(alpha)), StrokeKind::Outside);
     }

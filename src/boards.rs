@@ -42,7 +42,8 @@ pub enum State {
 
 /// Tableros incluidos en el ejecutable, si son del mismo parche.
 pub fn embedded(patch: &str) -> HashMap<String, State> {
-    let snapshot: Snapshot = serde_json::from_str(include_str!("../assets/boards.json")).expect("tableros incluidos válidos");
+    let snapshot: Snapshot =
+        serde_json::from_str(include_str!("../assets/boards.json")).expect("tableros incluidos válidos");
     if snapshot.patch != patch {
         return HashMap::new();
     }
@@ -166,9 +167,10 @@ fn place(order: &[String], seen: &[Seen]) -> Board {
             used.sort_by(|a, b| b.1.total_cmp(&a.1));
             let favorite = used[0].0.0;
             // Si las casillas usadas están ocupadas, la libre más cercana de la fila.
-            used.iter().map(|(c, _)| *c).find(|c| !taken(c)).or_else(|| {
-                (1..=7).map(|x| (x, *y)).filter(|c| !taken(c)).min_by_key(|c| c.0.abs_diff(favorite))
-            })
+            used.iter()
+                .map(|(c, _)| *c)
+                .find(|c| !taken(c))
+                .or_else(|| (1..=7).map(|x| (x, *y)).filter(|c| !taken(c)).min_by_key(|c| c.0.abs_diff(favorite)))
         });
         if let Some(cell) = cell {
             cells.insert(unit.clone(), cell);
@@ -189,7 +191,8 @@ mod tests {
     #[test]
     fn mirrored_boards_count_as_one() {
         let order = ["A".to_string(), "B".to_string()];
-        let b = place(&order, &[seen(3, 8, &[("A", (1, 1)), ("B", (3, 4))]), seen(2, 8, &[("A", (7, 1)), ("B", (5, 4))])]);
+        let b =
+            place(&order, &[seen(3, 8, &[("A", (1, 1)), ("B", (3, 4))]), seen(2, 8, &[("A", (7, 1)), ("B", (5, 4))])]);
         assert_eq!(b.cells["A"], (1, 1));
         assert_eq!(b.cells["B"], (3, 4));
         assert_eq!(b.games, 5);
@@ -198,18 +201,22 @@ mod tests {
     #[test]
     fn the_row_matters_more_than_one_popular_cell() {
         let order = ["A".to_string(), "T".to_string()];
-        let b = place(&order, &[
-            seen(3, 8, &[("A", (1, 1)), ("T", (3, 4))]),
-            seen(3, 8, &[("A", (1, 1)), ("T", (4, 4))]),
-            seen(4, 8, &[("A", (1, 1)), ("T", (6, 1))]),
-        ]);
+        let b = place(
+            &order,
+            &[
+                seen(3, 8, &[("A", (1, 1)), ("T", (3, 4))]),
+                seen(3, 8, &[("A", (1, 1)), ("T", (4, 4))]),
+                seen(4, 8, &[("A", (1, 1)), ("T", (6, 1))]),
+            ],
+        );
         assert_eq!(b.cells["T"].1, 4);
     }
 
     #[test]
     fn two_units_never_share_a_cell() {
         let order: Vec<String> = ["A", "B", "C"].map(String::from).to_vec();
-        let b = place(&order, &[seen(1, 5, &[("A", (1, 1))]), seen(1, 5, &[("B", (1, 1))]), seen(1, 5, &[("C", (1, 1))])]);
+        let b =
+            place(&order, &[seen(1, 5, &[("A", (1, 1))]), seen(1, 5, &[("B", (1, 1))]), seen(1, 5, &[("C", (1, 1))])]);
         let mut cells: Vec<_> = b.cells.values().collect();
         cells.sort();
         cells.dedup();
@@ -231,7 +238,8 @@ mod tests {
         let boards = embedded(&d.patch);
         for c in &d.comps {
             let Some(State::Ready(b)) = boards.get(&slug(c)) else { panic!("{} -> {}", c.key, slug(c)) };
-            let placed = c.units.iter().filter(|u| d.champions[*u].ids.iter().any(|id| b.cells.contains_key(id))).count();
+            let placed =
+                c.units.iter().filter(|u| d.champions[*u].ids.iter().any(|id| b.cells.contains_key(id))).count();
             assert!(placed == c.units.len(), "{}: {placed} de {}", c.key, c.units.len());
         }
         assert!(embedded("20.1").is_empty());

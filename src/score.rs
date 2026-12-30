@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::artifacts;
-use crate::late;
 use crate::data::{Comp, GameData};
+use crate::late;
 
 #[derive(Default, Clone, PartialEq)]
 pub struct Selection {
@@ -74,11 +74,7 @@ struct Want<'a> {
 }
 
 /// Mejor conjunto de objetos que se puede armar a la vez con los componentes dados.
-fn best_craft<'a>(
-    wants: &[Want<'a>],
-    data: &GameData,
-    have: &mut BTreeMap<String, u32>,
-) -> (f32, Vec<usize>) {
+fn best_craft<'a>(wants: &[Want<'a>], data: &GameData, have: &mut BTreeMap<String, u32>) -> (f32, Vec<usize>) {
     fn go(
         i: usize,
         wants: &[Want],
@@ -179,7 +175,9 @@ fn score_comp(index: usize, comp: &Comp, sel: &Selection, data: &GameData) -> Ma
     // 5. Emblemas: ayudan a la compo de ese rasgo aunque OP.GG no los liste como objeto.
     if let Some(main) = &comp.main_trait {
         let emblem = format!("{main} Emblem").to_lowercase();
-        score += 8.0 * owned.keys().filter(|id| data.items.get(*id).is_some_and(|i| i.key.to_lowercase() == emblem)).count() as f32;
+        score += 8.0
+            * owned.keys().filter(|id| data.items.get(*id).is_some_and(|i| i.key.to_lowercase() == emblem)).count()
+                as f32;
     }
 
     // 6. Aumentos que nombran el rasgo principal o campeones de la compo.
@@ -214,8 +212,7 @@ fn score_comp(index: usize, comp: &Comp, sel: &Selection, data: &GameData) -> Ma
 
 /// Todas las compos, de mejor a peor para esta selección.
 pub fn rank(data: &GameData, sel: &Selection) -> Vec<Match> {
-    let mut out: Vec<Match> =
-        data.comps.iter().enumerate().map(|(i, c)| score_comp(i, c, sel, data)).collect();
+    let mut out: Vec<Match> = data.comps.iter().enumerate().map(|(i, c)| score_comp(i, c, sel, data)).collect();
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     out
 }
@@ -239,7 +236,12 @@ mod tests {
 
     fn state(d: &GameData, m: &Match, item: &str) -> Option<ItemState> {
         let comp = &d.comps[m.comp];
-        comp.carries.iter().zip(&m.items).flat_map(|(c, s)| c.items.iter().zip(s)).find(|(i, _)| i.as_str() == item).map(|(_, s)| *s)
+        comp.carries
+            .iter()
+            .zip(&m.items)
+            .flat_map(|(c, s)| c.items.iter().zip(s))
+            .find(|(i, _)| i.as_str() == item)
+            .map(|(_, s)| *s)
     }
 
     #[test]
@@ -316,7 +318,20 @@ mod tests {
     #[test]
     fn ranking_is_fast_with_many_components() {
         let d = data();
-        let all: Vec<&str> = ["BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest", "NegatronCloak", "GiantsBelt", "SparringGloves"].into_iter().cycle().take(16).collect();
+        let all: Vec<&str> = [
+            "BFSword",
+            "RecurveBow",
+            "NeedlesslyLargeRod",
+            "TearOfTheGoddess",
+            "ChainVest",
+            "NegatronCloak",
+            "GiantsBelt",
+            "SparringGloves",
+        ]
+        .into_iter()
+        .cycle()
+        .take(16)
+        .collect();
         let s = components(&all);
         let t = std::time::Instant::now();
         rank(&d, &s);

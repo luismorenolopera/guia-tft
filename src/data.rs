@@ -183,10 +183,14 @@ impl Sources {
         Self {
             version: "16.24.1".into(),
             ddragon: embedded!(
-                "en_US" / "tft-champion", "en_US" / "tft-trait",
-                "en_US" / "tft-item", "en_US" / "tft-augments",
-                "es_MX" / "tft-champion", "es_MX" / "tft-trait",
-                "es_MX" / "tft-item", "es_MX" / "tft-augments",
+                "en_US" / "tft-champion",
+                "en_US" / "tft-trait",
+                "en_US" / "tft-item",
+                "en_US" / "tft-augments",
+                "es_MX" / "tft-champion",
+                "es_MX" / "tft-trait",
+                "es_MX" / "tft-item",
+                "es_MX" / "tft-augments",
             ),
             comps: include_str!("../assets/opgg/comps.md").into(),
             augments: include_str!("../assets/opgg/augments.md").into(),
@@ -266,19 +270,11 @@ fn agent() -> ureq::Agent {
 }
 
 pub fn get_text(url: &str) -> Result<String, String> {
-    agent()
-        .get(url)
-        .call()
-        .and_then(|mut r| r.body_mut().read_to_string())
-        .map_err(|e| format!("{url}: {e}"))
+    agent().get(url).call().and_then(|mut r| r.body_mut().read_to_string()).map_err(|e| format!("{url}: {e}"))
 }
 
 pub fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    agent()
-        .get(url)
-        .call()
-        .and_then(|mut r| r.body_mut().read_to_vec())
-        .map_err(|e| format!("{url}: {e}"))
+    agent().get(url).call().and_then(|mut r| r.body_mut().read_to_vec()).map_err(|e| format!("{url}: {e}"))
 }
 
 /// Datos con los que arranca la app: la caché si sirve; si no, la copia incluida.
@@ -430,32 +426,38 @@ impl GameData {
         let trait_keys: BTreeMap<String, String> = raw_traits.iter().map(|t| (t.id.clone(), t.name.clone())).collect();
         let trait_info: BTreeMap<String, traits::Trait> = raw_traits
             .iter()
-            .map(|t| (t.id.clone(), traits::Trait { name: translate(&es, t), icon: format!("tft-trait/{}", t.image.full) }))
+            .map(|t| {
+                (t.id.clone(), traits::Trait { name: translate(&es, t), icon: format!("tft-trait/{}", t.image.full) })
+            })
             .collect();
         let trait_table = traits::table()?;
 
         // Objetos.
         let es = load("es_MX", "tft-item")?;
         let raw_items = load("en_US", "tft-item")?;
-        let by_name: HashMap<String, String> =
-            raw_items.values().map(|i| (normalize(&i.name), i.id.clone())).collect();
+        let by_name: HashMap<String, String> = raw_items.values().map(|i| (normalize(&i.name), i.id.clone())).collect();
         let recipes: HashMap<String, [String; 2]> =
             serde_json::from_str(include_str!("../assets/recipes.json")).map_err(|e| format!("recetas: {e}"))?;
         let items: BTreeMap<String, Item> = raw_items
             .into_values()
             .filter(|i| !i.id.contains(&old_tag))
             .map(|i| {
-                let item = Item {
-                    key: i.name.clone(),
-                    name: translate(&es, &i),
-                    icon: format!("tft-item/{}", i.image.full),
-                };
+                let item =
+                    Item { key: i.name.clone(), name: translate(&es, &i), icon: format!("tft-item/{}", i.image.full) };
                 (i.id, item)
             })
             .collect();
         let components: Vec<String> = [
-            "BFSword", "RecurveBow", "NeedlesslyLargeRod", "TearOfTheGoddess", "ChainVest",
-            "NegatronCloak", "GiantsBelt", "SparringGloves", "Spatula", "FryingPan",
+            "BFSword",
+            "RecurveBow",
+            "NeedlesslyLargeRod",
+            "TearOfTheGoddess",
+            "ChainVest",
+            "NegatronCloak",
+            "GiantsBelt",
+            "SparringGloves",
+            "Spatula",
+            "FryingPan",
         ]
         .iter()
         .map(|c| format!("DA_Component_{c}"))

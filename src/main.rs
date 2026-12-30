@@ -297,7 +297,8 @@ impl App {
                 let item = &data.items[id];
                 let n = selection.components.get(id).copied().unwrap_or(0);
                 let border = if n > 0 { Stroke::new(2.5, GOLD) } else { Stroke::new(1.0, LINE) };
-                let r = icon(ui, images.get(version, &item.icon), &item.name, IconLook { size: 62.0, border, dim: false });
+                let r =
+                    icon(ui, images.get(version, &item.icon), &item.name, IconLook { size: 62.0, border, dim: false });
                 if n > 0 {
                     theme::count_badge(ui, r.id, r.rect, n);
                 }
@@ -312,7 +313,10 @@ impl App {
 
         ui.add_space(6.0);
         let hint = RichText::new("Buscar campeón, aumento u objeto (Ctrl+F)").color(MUTED);
-        let field = egui::TextEdit::singleline(search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
+        let field = egui::TextEdit::singleline(search)
+            .hint_text(hint)
+            .margin(egui::Margin::symmetric(12, 8))
+            .desired_width(f32::INFINITY);
         let field = ui.add(field);
         if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
             field.request_focus();
@@ -344,7 +348,11 @@ impl App {
                 costs.sort_unstable();
                 costs.dedup();
                 for cost in costs {
-                    let list: Vec<_> = data.champions.values().filter(|c| c.cost == cost && matches(&query, [&c.name, &c.key])).collect();
+                    let list: Vec<_> = data
+                        .champions
+                        .values()
+                        .filter(|c| c.cost == cost && matches(&query, [&c.name, &c.key]))
+                        .collect();
                     if list.is_empty() {
                         continue;
                     }
@@ -354,7 +362,14 @@ impl App {
                         ui.spacing_mut().item_spacing = Vec2::splat(6.0);
                         for c in list {
                             let border = pick_border(selection.units.contains(&c.key), theme::cost_color(cost));
-                            if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 42.0, border, dim: false }).clicked() {
+                            if icon(
+                                ui,
+                                images.get(version, &c.icon),
+                                &c.name,
+                                IconLook { size: 42.0, border, dim: false },
+                            )
+                            .clicked()
+                            {
                                 action = Some(Action::Unit(c.key.clone()));
                             }
                         }
@@ -374,7 +389,12 @@ impl App {
                         for (id, item) in list {
                             let n = selection.items.get(id).copied().unwrap_or(0);
                             let border = if n > 0 { Stroke::new(2.5, GOLD) } else { Stroke::new(1.0, LINE) };
-                            let r = icon(ui, images.get(version, &item.icon), &item.name, IconLook { size: 42.0, border, dim: false });
+                            let r = icon(
+                                ui,
+                                images.get(version, &item.icon),
+                                &item.name,
+                                IconLook { size: 42.0, border, dim: false },
+                            );
                             if n > 0 {
                                 theme::count_badge(ui, r.id, r.rect, n);
                             }
@@ -417,11 +437,18 @@ impl App {
                             let texture = a.icon.as_ref().and_then(|i| images.get(version, i));
                             let look = IconLook { size: 32.0, border: pick_border(on, LINE), dim: false };
                             let clicked = icon(ui, texture, &a.name, look).clicked();
-                            ui.add_sized([24.0, 20.0], egui::Label::new(RichText::new(&a.tier).font(bold(13.0)).color(theme::tier_color(&a.tier))));
+                            ui.add_sized(
+                                [24.0, 20.0],
+                                egui::Label::new(
+                                    RichText::new(&a.tier).font(bold(13.0)).color(theme::tier_color(&a.tier)),
+                                ),
+                            );
                             let text = RichText::new(&a.name).color(if on { GREEN } else { TEXT });
-                            let label = ui.add(egui::Label::new(text).selectable(false).sense(Sense::click()).truncate());
+                            let label =
+                                ui.add(egui::Label::new(text).selectable(false).sense(Sense::click()).truncate());
                             let tip = format!("{} · {}\n{}", a.name, rarity_name(&a.rarity), a.description);
-                            label.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() || clicked
+                            label.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+                                || clicked
                         })
                         .inner;
                     if clicked {
@@ -586,13 +613,17 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     copy_button(ui, "Copiar", &comp.team_code, copied);
                     let is_open = *open == Some(m.comp);
-                    if theme::pill(ui, "Tablero", is_open, ACCENT).on_hover_text("Dónde poner cada campeón").clicked() {
+                    if theme::pill(ui, "Tablero", is_open, ACCENT).on_hover_text("Dónde poner cada campeón").clicked()
+                    {
                         action = Some(Action::Board(m.comp));
                     }
                     ui.spacing_mut().item_spacing.x = 5.0;
                     ui.add_space(6.0);
-                    for (name, value) in [("victorias", &comp.win), ("top 4", &comp.top4), ("puesto", &format!("{:.2}", comp.avg_place))] {
-                        ui.label(RichText::new(name).small().color(MUTED)).on_hover_text(format!("{} partidas", comp.games));
+                    for (name, value) in
+                        [("victorias", &comp.win), ("top 4", &comp.top4), ("puesto", &format!("{:.2}", comp.avg_place))]
+                    {
+                        ui.label(RichText::new(name).small().color(MUTED))
+                            .on_hover_text(format!("{} partidas", comp.games));
                         ui.label(RichText::new(value).font(bold(13.0)));
                         ui.add_space(8.0);
                     }
@@ -604,7 +635,9 @@ impl App {
                 for key in &comp.units {
                     let c = &data.champions[key];
                     let border = pick_border(selection.units.contains(key), theme::cost_color(c.cost));
-                    if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 44.0, border, dim: false }).clicked() {
+                    if icon(ui, images.get(version, &c.icon), &c.name, IconLook { size: 44.0, border, dim: false })
+                        .clicked()
+                    {
                         action = Some(Action::Unit(key.clone()));
                     }
                 }
@@ -616,7 +649,13 @@ impl App {
                     let Some(info) = data.traits.get(&t.id) else { continue };
                     let unique = t.rank == traits::Rank::Unique;
                     let count = (!unique).then(|| if t.stars { format!("{}★", t.count) } else { t.count.to_string() });
-                    let chip = theme::trait_chip(ui, images.get(version, &info.icon), count.as_deref(), &info.name, theme::rank_color(t.rank));
+                    let chip = theme::trait_chip(
+                        ui,
+                        images.get(version, &info.icon),
+                        count.as_deref(),
+                        &info.name,
+                        theme::rank_color(t.rank),
+                    );
                     chip.on_hover_ui(|ui| {
                         ui.label(RichText::new(&info.name).font(bold(13.0)));
                         let mut names: Vec<_> = t.units.iter().map(|u| data.champions[u].name.as_str()).collect();
@@ -625,7 +664,10 @@ impl App {
                         }
                         ui.label(names.join(", "));
                         if t.stars {
-                            ui.label(RichText::new("Cuenta las estrellas de estos campeones. El total es un estimado.").color(MUTED));
+                            ui.label(
+                                RichText::new("Cuenta las estrellas de estos campeones. El total es un estimado.")
+                                    .color(MUTED),
+                            );
                         }
                         if let Some(next) = t.next {
                             ui.label(RichText::new(format!("Siguiente nivel: {next}")).color(MUTED));
@@ -665,7 +707,9 @@ impl App {
             });
             for l in &comp.late {
                 let seven = &data.champions[&l.unit];
-                let names = |list: &[String]| list.iter().map(|u| data.champions[u].name.as_str()).collect::<Vec<_>>().join(", ");
+                let names = |list: &[String]| {
+                    list.iter().map(|u| data.champions[u].name.as_str()).collect::<Vec<_>>().join(", ")
+                };
                 ui.horizontal(|ui| {
                     ui.spacing_mut().interact_size.y = 30.0;
                     let border = pick_border(selection.units.contains(&l.unit), theme::cost_color(seven.cost));
@@ -673,7 +717,9 @@ impl App {
                     if let Some(steps) = data.unlock.get(&l.unit) {
                         tip = format!("{tip}\nCómo se desbloquea:\n• {}", steps.join("\n• "));
                     }
-                    if icon(ui, images.get(version, &seven.icon), &tip, IconLook { size: 30.0, border, dim: false }).clicked() {
+                    if icon(ui, images.get(version, &seven.icon), &tip, IconLook { size: 30.0, border, dim: false })
+                        .clicked()
+                    {
                         action = Some(Action::Unit(l.unit.clone()));
                     }
                     let mut text = format!("Final con {} en nivel {}", seven.name, l.level);
@@ -683,8 +729,10 @@ impl App {
                     if !l.out.is_empty() {
                         text += &format!(", sale {}", names(&l.out));
                     }
-                    ui.label(RichText::new(text).color(theme::cost_color(seven.cost)))
-                        .on_hover_text(format!("Tablero final más jugado con {}: {} partidas del parche {}", seven.name, l.games, data.late_patch));
+                    ui.label(RichText::new(text).color(theme::cost_color(seven.cost))).on_hover_text(format!(
+                        "Tablero final más jugado con {}: {} partidas del parche {}",
+                        seven.name, l.games, data.late_patch
+                    ));
                     copy_button(ui, "Copiar final", &l.team_code, copied);
                 });
             }
@@ -713,7 +761,8 @@ impl App {
         let rect = shown.response.rect;
         ui.data_mut(|d| d.insert_temp(id, rect));
         // Franja del color del nivel, a la izquierda.
-        let strip = egui::Rect::from_min_size(rect.left_top() + Vec2::new(6.0, 14.0), Vec2::new(3.0, rect.height() - 28.0));
+        let strip =
+            egui::Rect::from_min_size(rect.left_top() + Vec2::new(6.0, 14.0), Vec2::new(3.0, rect.height() - 28.0));
         ui.painter().rect_filled(strip, 2, theme::tier_color(&comp.tier));
         action
     }
@@ -766,7 +815,10 @@ impl App {
                 if theme::pill(ui, label, false, ACCENT).clicked() && self.update.is_none() {
                     self.start_update(ui.ctx());
                 }
-                if theme::pill(ui, "Siempre visible", self.on_top, ACCENT).on_hover_text("Mantiene la ventana encima del juego").clicked() {
+                if theme::pill(ui, "Siempre visible", self.on_top, ACCENT)
+                    .on_hover_text("Mantiene la ventana encima del juego")
+                    .clicked()
+                {
                     self.on_top = !self.on_top;
                     let level = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
@@ -790,7 +842,15 @@ fn copy_button(ui: &mut egui::Ui, label: &str, code: &str, copied: &mut Option<(
 }
 
 /// Tablero de 4 filas por 7 casillas, con el frente arriba, como se ve en la partida.
-fn board_view(ui: &mut egui::Ui, data: &GameData, images: &mut Images, comp: &data::Comp, state: Option<&boards::State>, mirrored: &mut bool, fade: f32) {
+fn board_view(
+    ui: &mut egui::Ui,
+    data: &GameData,
+    images: &mut Images,
+    comp: &data::Comp,
+    state: Option<&boards::State>,
+    mirrored: &mut bool,
+    fade: f32,
+) {
     const R: f32 = 29.0;
     let version = data.version.as_str();
     ui.add_space(6.0);
@@ -824,8 +884,13 @@ fn board_view(ui: &mut egui::Ui, data: &GameData, images: &mut Images, comp: &da
                     continue;
                 };
                 let c = &data.champions[key];
-                let items: Vec<&data::Item> =
-                    comp.carries.iter().filter(|k| k.unit == *key).flat_map(|k| &k.items).filter_map(|i| data.items.get(i)).collect();
+                let items: Vec<&data::Item> = comp
+                    .carries
+                    .iter()
+                    .filter(|k| k.unit == *key)
+                    .flat_map(|k| &k.items)
+                    .filter_map(|i| data.items.get(i))
+                    .collect();
                 let look = theme::HexUnit {
                     texture: images.get(version, &c.icon),
                     name: &c.name,
@@ -844,7 +909,11 @@ fn board_view(ui: &mut egui::Ui, data: &GameData, images: &mut Images, comp: &da
             ui.label(RichText::new("POSICIONAMIENTO").font(bold(12.0)).color(MUTED));
             ui.label("El frente va arriba.");
             if board.games > 0 {
-                ui.label(RichText::new(format!("Casillas más usadas en {} tableros de OP.GG.", board.games)).small().color(MUTED));
+                ui.label(
+                    RichText::new(format!("Casillas más usadas en {} tableros de OP.GG.", board.games))
+                        .small()
+                        .color(MUTED),
+                );
             }
             let guessed = |u: &&String| data.champions[*u].ids.iter().any(|id| board.estimated.contains(id));
             let names: Vec<_> = comp.units.iter().filter(guessed).map(|u| data.champions[u].name.as_str()).collect();
@@ -852,7 +921,8 @@ fn board_view(ui: &mut egui::Ui, data: &GameData, images: &mut Images, comp: &da
                 let who = if names.len() == comp.units.len() { "toda la compo".to_string() } else { names.join(", ") };
                 ui.label(RichText::new(format!("Estimado según otras compos: {who}")).small().color(GOLD));
             }
-            let out: Vec<_> = comp.units.iter().filter(|u| cell_of(u).is_none()).map(|u| data.champions[u].name.as_str()).collect();
+            let out: Vec<_> =
+                comp.units.iter().filter(|u| cell_of(u).is_none()).map(|u| data.champions[u].name.as_str()).collect();
             if !out.is_empty() {
                 ui.label(RichText::new(format!("Sin datos de posición: {}", out.join(", "))).small().color(GOLD));
             }

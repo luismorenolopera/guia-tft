@@ -119,7 +119,15 @@ pub fn active(
                     (rank, levels.iter().map(|(n, _)| *n).find(|n| *n > count))
                 }
             };
-            Some(Active { id: id.to_string(), count, stars, emblem, rank, next, units: units.into_iter().map(String::from).collect() })
+            Some(Active {
+                id: id.to_string(),
+                count,
+                stars,
+                emblem,
+                rank,
+                next,
+                units: units.into_iter().map(String::from).collect(),
+            })
         })
         .collect();
     active.sort_by(|a, b| a.rank.cmp(&b.rank).then(b.count.cmp(&a.count)));
@@ -133,7 +141,8 @@ mod tests {
 
     fn counts(d: &GameData, comp: &str) -> Vec<(String, u32)> {
         let comp = d.comps.iter().find(|c| c.key == comp).unwrap();
-        let mut v: Vec<_> = comp.traits.iter().map(|t| (t.id.trim_start_matches("DA_").replace("19", ""), t.count)).collect();
+        let mut v: Vec<_> =
+            comp.traits.iter().map(|t| (t.id.trim_start_matches("DA_").replace("19", ""), t.count)).collect();
         v.sort();
         v
     }
@@ -148,7 +157,10 @@ mod tests {
                 "Classical Jhin",
                 "Arcanist 2, Bodyguard 2, Encore 2, Frontman 2, Heartsteel 1, Jazz 3, RnB 1, Virtuosos 4",
             ),
-            ("Juggernaut Ashe", "Arcanist 2, Choreographer 2, GlitterBomb 2, Juggernaut 4, OceanSong 4, Swiftstriker 2"),
+            (
+                "Juggernaut Ashe",
+                "Arcanist 2, Choreographer 2, GlitterBomb 2, Juggernaut 4, OceanSong 4, Swiftstriker 2",
+            ),
             // Con emblema.
             ("Pentakill Kayle", "Arcanist 2, DemonVision 3, Juggernaut 2, Pentakill 8, Swiftstriker 2"),
             // Suma estrellas, con emblema y con la Akali de K/DA.
