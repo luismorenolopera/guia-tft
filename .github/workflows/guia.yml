@@ -119,7 +119,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd salida && sha256sum * > SHA256SUMS.txt && cd ..
-          gh release create "$GITHUB_REF_NAME" salida/* --title "Guía TFT $GITHUB_REF_NAME" --notes-file paquete/notas.md
+          # Si la versión se creó desde la página de GitHub, solo faltan los archivos y el texto.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag
+          gh release upload "$GITHUB_REF_NAME" salida/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --title "Guía TFT $GITHUB_REF_NAME" --notes-file paquete/notas.md
 
   web:
     name: Página

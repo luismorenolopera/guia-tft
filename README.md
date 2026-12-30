@@ -88,7 +88,7 @@ reemplaza los archivos de `assets`.
     node web/pruebas/pagina.mjs                     # prueba en un navegador (npm install --prefix web/pruebas)
 
 `.github/workflows/guia.yml` hace todo esto en cada cambio. Para publicar una versión, sube el número en `Cargo.toml` y
-crea la etiqueta: `git tag v0.7.0 && git push origin v0.7.0`.
+crea la etiqueta, por ejemplo `v0.7.0`, con git o en Releases → Draft a new release.
 
 ## Aviso
 
